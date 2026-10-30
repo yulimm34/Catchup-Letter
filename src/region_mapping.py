@@ -1,5 +1,4 @@
 # 지역 코드 매핑 기능 구현
-
 """
 Catch-Up Letter - 지역 코드 매핑
 
@@ -58,16 +57,13 @@ def review_region(value, user_region):
     if not codes:
         return "미확인"
 
-    # 매핑하지 않은 코드가 하나라도 있으면
-    # 전체 정책의 적용 범위를 단정하지 않는다.
+    # 매핑하지 않은 코드가 하나라도 있으면 전체 정책의 적용 범위를 단정하지 않음
     unknown_codes = [
         code for code in codes
         if code not in region_map
     ]
 
-    # 확인한 코드 중 사용자 지역이 포함되어 있다면 일치
-    # 단, 각 매핑 값은 해당 코드가 실제로 적용되는
-    # 광역 지역명을 정확히 나타내야 한다.
+    # 확인한 코드 중 사용자 지역이 포함되어 있다면 일치 / 각 매핑 값은 해당 코드가 실제로 적용되는 광역 지역명을 정확히 나타내야함
     known_regions = [
         region_map[code]
         for code in codes
@@ -77,7 +73,7 @@ def review_region(value, user_region):
     if user_region in known_regions:
         return "일치"
 
-    # 미확인 코드가 있다면 불일치로 확정하지 않는다.
+    # 미확인 코드가 있다면 불일치로 확정하지 않음
     if unknown_codes:
         return "미확인"
 

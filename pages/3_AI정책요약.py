@@ -209,7 +209,7 @@ if agent_clicked:
         st.session_state["agent_result"] = agent_result
         st.session_state["summary_mode"] = "Agent 검증"
 
-        # 검증이 통과된 경우에만 요약을 사용한다.
+        # 검증이 통과된 경우에만 요약을 사용
         if agent_result["status"] == "자동 검증 통과":
 
             st.session_state["policy_summary"] = (

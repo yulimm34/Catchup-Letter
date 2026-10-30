@@ -1,5 +1,4 @@
 # 공식 CSV에서 지역 코드와 시도명을 추출한 뒤, 실제 SQLite에 저장된 정책 코드와 일치하는 것만 region_code_map.json에 저장
-
 """
 Catch-Up Letter - 공식 지역 코드 매핑 생성
 
@@ -18,7 +17,6 @@ Catch-Up Letter - 공식 지역 코드 매핑 생성
 import json
 from collections import Counter
 from pathlib import Path
-
 import pandas as pd
 
 from src.database import get_policies
@@ -53,10 +51,7 @@ REGION_NAMES = {
     "제주특별자치도": "제주",
 }
 
-# 행정구역 개편 등으로 기존 선택지와 일대일로
-# 대응하지 않는 시도명은 자동으로 추측하지 않는다.
-
-
+# 행정구역 개편 등으로 기존 선택지와 일대일로 대응하지 않는 시도명은 자동으로 추측하지 않음
 def load_official_csv():
     """공식 법정동 CSV를 문자열로 읽는다."""
 

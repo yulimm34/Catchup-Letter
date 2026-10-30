@@ -1,5 +1,4 @@
 # AI에 전달할 입력값을 정리하고, 요약 결과를 구조화된 데이터로 반환하는 핵심 모듈
-
 """
 Catch-Up Letter - AI 정책 요약 서비스
 
@@ -17,7 +16,6 @@ Catch-Up Letter - AI 정책 요약 서비스
 
 import json
 import os
-
 from dotenv import load_dotenv
 from openai import OpenAI
 
@@ -208,7 +206,7 @@ cautions: 사용자가 추가 확인해야 할 사항
 
     result = validate_summary(json.loads(output))
 
-    # DB의 출처와 날짜는 AI 결과로 대체하지 않는다.
+    # DB의 출처와 날짜는 AI 결과로 대체하지 않음
     result["policy_id"] = policy.get("policy_id")
     result["policy_name"] = source_data["policy_name"]
     result["source_url"] = clean(policy.get("source_url"))

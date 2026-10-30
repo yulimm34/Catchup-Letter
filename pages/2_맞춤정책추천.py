@@ -537,18 +537,15 @@ if "recommendation" in st.session_state:
             
 
             # 한 번에 표시할 정책 수를 제한
-            # 처음에는 최대 10건 표시
             limit = st.number_input(
                 "한 번에 표시할 정책 수",
                 min_value=1,
                 max_value=30,
-                value=10,
+                value=10, # 처음에는 최대 10건 표시
             )
 
             
             # 정책별 카드 출력
-            
-
             for _, policy in visible.head(limit).iterrows():
 
                 # 각 정책 카드 안에 AI 요약 이동 버튼도 포함되어 있음

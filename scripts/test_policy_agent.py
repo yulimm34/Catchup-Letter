@@ -35,7 +35,7 @@ def main():
         print("검증할 정책이 없습니다.")
         return
 
-    # 최초 실행은 1건만 사용한다.
+    # 최초 실행은 1건만 사용
     policy = candidates[0]
 
     print("=" * 50)

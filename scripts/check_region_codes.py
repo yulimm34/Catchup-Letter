@@ -34,8 +34,7 @@ def main():
             if code.strip()
         }
 
-        # 정책 하나가 동일 접두어에 여러 번
-        # 집계되지 않도록 정책 ID를 기준으로 저장
+        # 정책 하나가 동일 접두어에 여러 번 집계되지 않도록 정책 ID를 기준으로 저장
         for prefix in {code[:2] for code in codes}:
 
             region_groups[prefix][

@@ -5,7 +5,6 @@
 검증 결과는 passed, issues 두 필드로 반환
 '''
 
-
 """
 Catch-Up Letter - AI 정책 요약 검증기
 
@@ -15,7 +14,6 @@ AI 검증 결과는 사람의 최종 검토를 대체하지 않는다.
 
 import json
 import os
-
 from openai import OpenAI
 from dotenv import load_dotenv
 

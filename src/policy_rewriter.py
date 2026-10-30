@@ -1,5 +1,4 @@
 # 첫 번째 검증에서 발견한 문제를 전달받아 정책 요약을 다시 작성하는 역할
-
 """
 Catch-Up Letter - 검증 피드백 기반 AI 정책 요약 재작성
 
@@ -14,7 +13,6 @@ STEP 4-2
 
 import json
 import os
-
 from dotenv import load_dotenv
 from openai import OpenAI
 
@@ -168,8 +166,7 @@ def rewrite_policy_summary(
         json.loads(response.output_text)
     )
 
-    # 출처와 신청 기간은 AI가 작성한 값이 아닌
-    # 실제 SQLite 원본으로 다시 설정한다.
+    # 출처와 신청 기간은 AI가 작성한 값이 아닌 실제 SQLite 원본으로 다시 설정
     result["policy_id"] = policy.get("policy_id")
     result["policy_name"] = source_data["policy_name"]
     result["source_url"] = str(

@@ -49,8 +49,7 @@ def init_database():
             )
         """)
 
-        # 신청 기간은 API에서 단일 텍스트로 제공될 수 있으므로
-        # 시작일·종료일을 임의로 추측하지 않고 원문을 저장한다.
+        # 신청 기간은 API에서 단일 텍스트로 제공될 수 있으므로 시작일·종료일을 임의로 추측하지 않고 원문을 저장함
         existing_columns = {
             row[1]
             for row in conn.execute("PRAGMA table_info(policies)")
@@ -62,8 +61,7 @@ def init_database():
                 ADD COLUMN application_period_text TEXT
             """)
 
-        # 원본 API 응답은 별도 테이블에 저장한다.
-        # 향후 데이터 정제 및 근거 검증에 활용할 수 있다.
+        # 원본 API 응답은 별도 테이블에 저장함 - 나중에 데이터 정제 및 근거 검증에 활용 가능
         conn.execute("""
             CREATE TABLE IF NOT EXISTS policy_raw_data (
                 policy_id TEXT PRIMARY KEY,
@@ -124,7 +122,7 @@ def save_policies(policies):
 
         for policy in policies:
 
-            # 기본 식별 정보가 없는 데이터는 저장하지 않는다.
+            # 기본 식별 정보가 없는 데이터는 저장하지 않음
             if not policy.get("policy_id") or not policy.get("policy_name"):
                 continue
 

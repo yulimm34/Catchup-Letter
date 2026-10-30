@@ -1,5 +1,4 @@
 # 정책명, 나이, 지역, 분야, 지원 내용, 신청 기간, 출처 URL이 얼마나 잘 수집됐는지 검사
-
 """
 Catch-Up Letter - 정책 데이터 품질 검사
 
@@ -14,7 +13,6 @@ Catch-Up Letter - 정책 데이터 품질 검사
 import pandas as pd
 
 from src.database import get_connection, init_database
-
 
 # 추천 기능에 필요한 주요 데이터
 REQUIRED_COLUMNS = [
@@ -85,7 +83,7 @@ def check_invalid_age(df):
     min_age = pd.to_numeric(df["min_age"], errors="coerce")
     max_age = pd.to_numeric(df["max_age"], errors="coerce")
 
-    # 두 나이가 모두 존재하는 경우에만 범위를 검사한다.
+    # 두 나이가 모두 존재하는 경우에만 범위를 검사
     invalid_mask = (
         min_age.notna()
         & max_age.notna()

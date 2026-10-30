@@ -1,5 +1,4 @@
 # 실제 OpenAI API를 호출하지 않고, 가짜 요약기와 검증기를 주입해서 LangGraph의 분기 흐름을 검증 파일
-
 """
 Catch-Up Letter - LangGraph Agent 자동화 테스트
 

@@ -1,5 +1,4 @@
 # 추천 엔진은 실제 DB 데이터와 별도로, 예상한 조건에서 정확하게 작동하는지 테스트
-
 """
 Catch-Up Letter - 추천 엔진 단위 테스트
 
@@ -22,8 +21,7 @@ from unittest.mock import patch
 from src.recommendation_engine import review_policy
 
 
-# 테스트 전용 지역 코드
-# 실제 온통청년 공식 코드표가 아님
+# 테스트 전용 지역 코드로 실제 온통청년 공식 코드표가 아님
 TEST_REGION_MAP = {
     "TEST_SEOUL": "서울",
     "TEST_BUSAN": "부산",
@@ -45,8 +43,7 @@ class TestRecommendation(unittest.TestCase):
             "category_detail": "취업",
         }
 
-        # 실제 region_code_map.json 파일을 수정하지 않고
-        # 함수 반환값만 임시로 교체한다.
+        # 실제 region_code_map.json 파일을 수정하지 않고 함수 반환값만 임시로 교체함
         patcher = patch(
             "src.region_mapping.load_region_map",
             return_value=TEST_REGION_MAP,

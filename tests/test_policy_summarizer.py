@@ -77,8 +77,7 @@ class TestPolicySummarizer(unittest.TestCase):
             "청년 대상 취업 교육 정책",
         )
 
-        # 출처 URL은 AI가 만든 값이 아니라
-        # DB 원본을 그대로 사용해야 한다.
+        # 출처 URL은 AI가 만든 값이 아니라 DB 원본을 그대로 사용해야함
         self.assertEqual(
             result["source_url"],
             "https://example.com/policy",

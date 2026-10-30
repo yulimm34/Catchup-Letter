@@ -1,10 +1,6 @@
 # LangGraph로 세 개의 노드(summarize, validate, finalize)와 조건부 재작성 경로 정의
-
-
 """
 Catch-Up Letter - LangGraph 정책 요약 검증 Agent
-
-STEP 4-2
 
 실행 흐름:
 
@@ -76,21 +72,16 @@ def build_policy_agent(
 
     if rewriter is None:
 
-        # 운영 환경에서는 실제 피드백 기반 재작성 함수를 사용한다.
+        # 운영 환경에서는 실제 피드백 기반 재작성 함수를 사용함
         if summarizer is summarize_policy:
             rewriter = rewrite_policy_summary
 
         else:
-            # 이전 STEP 4-1 단위 테스트와의 호환성 유지.
-            # 테스트에서 요약기를 주입했다면 재작성도
-            # 해당 가짜 요약기를 사용한다.
+            # 이전 단위 테스트와의 호환성 유지 - 테스트에서 요약기를 주입했다면 재작성도 해당 가짜 요약기를 사용함
             def rewriter(policy, previous_summary, issues):
                 return summarizer(policy)
 
-    # ========================================================
     # 1. 최초 요약 노드
-    # ========================================================
-
     def summarize_node(state: PolicyAgentState):
         """최초 정책 요약을 생성한다."""
 
@@ -118,18 +109,15 @@ def build_policy_agent(
                 "error": str(exc),
             }
 
-    # ========================================================
+    
     # 2. 검증 노드
-    # ========================================================
-
     def validate_node(state: PolicyAgentState):
         """정책 원문과 요약 결과를 비교한다."""
 
         history = list(state.get("history") or [])
         attempts = state.get("attempts", 0)
 
-        # 이전 요약 또는 재작성에서 오류가 발생했다면
-        # 검증 API를 호출하지 않고 실패로 처리한다.
+        # 이전 요약 또는 재작성에서 오류가 발생했다면 검증 API를 호출하지 않고 실패로 처리함
         if state.get("error"):
 
             validation = {
@@ -179,8 +167,7 @@ def build_policy_agent(
                     ],
                 }
 
-                # API 오류는 재작성으로 해결할 수 없으므로
-                # 즉시 종료할 수 있게 기록한다.
+                # API 오류는 재작성으로 해결할 수 없으므로 즉시 종료할 수 있게 기록함
                 return {
                     "validation": validation,
                     "error": str(exc),
@@ -193,7 +180,7 @@ def build_policy_agent(
                     }],
                 }
 
-        # 검증할 당시의 요약과 의견을 함께 보관한다.
+        # 검증할 당시의 요약과 의견을 함께 보관함
         history.append({
             "attempt": attempts,
             "summary": dict(
@@ -207,10 +194,8 @@ def build_policy_agent(
             "history": history,
         }
 
-    # ========================================================
+    
     # 3. 검증 결과에 따른 다음 노드 선택
-    # ========================================================
-
     def route_after_validation(state: PolicyAgentState):
         """검증 결과에 따라 재작성 또는 종료를 결정한다."""
 
@@ -229,10 +214,7 @@ def build_policy_agent(
 
         return "finalize"
 
-    # ========================================================
     # 4. 검증 피드백 기반 재작성 노드
-    # ========================================================
-
     def rewrite_node(state: PolicyAgentState):
         """검증 의견을 반영해 기존 요약을 재작성한다."""
 
@@ -269,18 +251,15 @@ def build_policy_agent(
 
         except Exception as exc:
 
-            # 재작성 오류 시 앞선 잘못된 요약이
-            # 검증 통과된 것처럼 보이지 않게 한다.
+            # 재작성 오류 시 앞선 잘못된 요약이 검증 통과된 것처럼 보이지 않게 함
             return {
                 "summary": {},
                 "attempts": attempts,
                 "error": str(exc),
             }
 
-    # ========================================================
+    
     # 5. 최종 상태 결정
-    # ========================================================
-
     def finalize_node(state: PolicyAgentState):
         """자동 검증 결과에 따라 최종 상태를 결정한다."""
 
@@ -300,10 +279,8 @@ def build_policy_agent(
             "status": status,
         }
 
-    # ========================================================
+    
     # 6. LangGraph 구성
-    # ========================================================
-
     graph = StateGraph(PolicyAgentState)
 
     graph.add_node("summarize", summarize_node)

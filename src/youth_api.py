@@ -41,8 +41,7 @@ def as_int(value):
 
         number = int(value)
 
-        # 연령 제한이 없는 정책의 0 등은
-        # 실제 나이로 확정하지 않는다.
+        # 연령 제한이 없는 정책의 0 등은 실제 나이로 확정하지 않음
         return number if number > 0 else None
 
     except (ValueError, TypeError):
@@ -71,8 +70,7 @@ def normalize_policy(item):
         "category": as_text(item.get("lclsfNm")),
         "support_content": as_text(item.get("plcySprtCn")),
 
-        # API의 신청 기간은 별도 원문 컬럼에 보관한다.
-        # 구조가 확인되기 전에는 날짜를 임의로 분리하지 않는다.
+        # API의 신청 기간은 별도 원문 컬럼에 보관 / 구조가 확인되기 전에는 날짜를 임의로 분리하지 않음
         "application_start": None,
         "application_end": None,
         "application_period_text": as_text(
@@ -129,7 +127,7 @@ def fetch_policies(page=1, page_size=20):
 
     response.raise_for_status()
 
-    # JSON이 아닌 오류 페이지가 반환될 수 있다.
+    # JSON이 아닌 오류 페이지가 반환 가능
     try:
         payload = response.json()
     except ValueError as exc:
@@ -145,8 +143,7 @@ def fetch_policies(page=1, page_size=20):
     result_code = str(payload.get("resultCode", "")).strip()
     result_message = str(payload.get("resultMessage", ""))
 
-    # 코드 체계가 변경될 수 있으므로 미확인 코드는
-    # 성공으로 간주하지 않는다.
+    # 코드 체계가 변경될 수 있으므로 미확인 코드는 성공으로 간주하지 않음
     if result_code not in ("0", "00", "200", "SUCCESS"):
         raise RuntimeError(
             f"API 응답 확인 필요: "

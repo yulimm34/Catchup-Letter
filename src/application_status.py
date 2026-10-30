@@ -1,5 +1,4 @@
 # 신청 기간을 해석하는 모듈
-
 """
 Catch-Up Letter - 청년정책 신청 기간 검토
 
@@ -64,8 +63,7 @@ def review_application_status(policy, today=None):
         policy.get("application_period_code") or ""
     ).strip()
 
-    # YYYYMMDD 또는 YYYY-MM-DD 형식의 날짜 두 개 추출
-    # 날짜 사이에는 ~ 또는 공백이 올 수 있다.
+    # YYYYMMDD 또는 YYYY-MM-DD 형식의 날짜 두 개 추출 - 날짜 사이에는 ~ 또는 공백이 올 수 있음
     matches = re.fullmatch(
         r"\s*(\d{8}|\d{4}-\d{2}-\d{2})"
         r"\s*~\s*"
