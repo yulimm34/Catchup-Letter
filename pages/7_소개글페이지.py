@@ -1,0 +1,1379 @@
+# JavaScript - 화면 전환과 등장 애니메이션을 제어
+from pathlib import Path
+import streamlit as st
+import streamlit.components.v1 as components
+
+from src.navbar import render_navbar
+
+
+# 1. 페이지 설정
+st.set_page_config(
+    page_title="케찹레터 소개 | CATCH UP",
+    page_icon="💌",
+    layout="wide",
+    initial_sidebar_state="collapsed",
+)
+
+ROOT = Path(__file__).resolve().parents[1]
+CSS_FILE = ROOT / "css" / "style.css"
+
+if CSS_FILE.exists():
+    st.html(
+        "<style>"
+        + CSS_FILE.read_text(encoding="utf-8")
+        + "</style>"
+    )
+
+
+# 2. Streamlit 페이지 레이아웃
+st.html("""
+<style>
+
+/* 소개 페이지 */
+.stApp {
+    background: #FAF9F6 !important;
+}
+
+/* 기존 상단바 아래에 화면 배치 */
+.block-container {
+    max-width: 1280px !important;
+    padding-top: 10px !important;
+    padding-bottom: 0 !important;
+}
+
+/* 기본 사이드바 숨김 */
+[data-testid="stSidebar"],
+[data-testid="stSidebarCollapsedControl"] {
+    display: none !important;
+}
+
+/* 소개 컴포넌트 영역 */
+.st-key-intro_animation_frame {
+    margin-top: 0 !important;
+    padding: 0 !important;
+}
+
+/* 컴포넌트 높이를 화면 높이에 맞춤 */
+.st-key-intro_animation_frame iframe {
+    height: calc(100svh - 115px) !important;
+    min-height: 500px !important;
+    border: none !important;
+}
+
+/* 페이지 바깥쪽 스크롤바 숨김 */
+html,
+body {
+    scrollbar-width: none;
+}
+
+html::-webkit-scrollbar,
+body::-webkit-scrollbar {
+    display: none;
+}
+
+</style>
+""")
+
+# 3. 기존 공통 상단바
+render_navbar()
+
+# 4. 고양이 SVG
+CAT_SVG = """
+<svg class="cat-svg"
+     viewBox="0 0 240 205"
+     xmlns="http://www.w3.org/2000/svg"
+     role="img"
+     aria-label="케찹레터 고양이">
+
+    <ellipse
+        cx="111"
+        cy="184"
+        rx="80"
+        ry="10"
+        fill="#FFDADC"
+    />
+
+    <!-- 귀와 얼굴 -->
+    <path
+        d="
+        M43 92
+        L51 43
+        Q55 22 74 40
+        L89 58
+        Q111 50 133 59
+        L152 39
+        Q171 22 178 46
+        L182 95
+        Q196 118 184 145
+        Q169 173 111 174
+        Q52 174 37 145
+        Q25 119 43 92Z
+        "
+        fill="#FFFFFF"
+        stroke="#F02E2D"
+        stroke-width="5.5"
+        stroke-linejoin="round"
+        stroke-linecap="round"
+    />
+
+    <!-- 눈 -->
+    <circle cx="85" cy="106" r="5"
+            fill="#F02E2D"/>
+
+    <circle cx="130" cy="106" r="5"
+            fill="#F02E2D"/>
+
+    <!-- 코 -->
+    <path
+        d="M104 121 L117 121 L111 127Z"
+        fill="#F02E2D"
+    />
+
+    <!-- 입 -->
+    <path
+        d="
+        M111 127 Q101 138 96 128
+        M111 127 Q121 138 127 128
+        "
+        fill="none"
+        stroke="#F02E2D"
+        stroke-width="4"
+        stroke-linecap="round"
+    />
+
+    <!-- 오른쪽 발 -->
+    <path
+        d="
+        M165 145
+        Q176 128 188 131
+        Q204 133 205 147
+        Q204 161 184 171
+        Q167 179 157 163Z
+        "
+        fill="#FFFFFF"
+        stroke="#F02E2D"
+        stroke-width="5"
+        stroke-linejoin="round"
+    />
+
+    <!-- 반짝임 -->
+    <g stroke="#FFBD20"
+       stroke-width="5"
+       stroke-linecap="round">
+
+        <path d="M192 60 L208 48"/>
+        <path d="M199 77 L216 74"/>
+
+    </g>
+
+</svg>
+"""
+
+# 5. 움직이는 키워드
+KEYWORDS = [
+    ("▤", "트렌드"),
+    ("◉", "경제"),
+    ("♡", "생활정보"),
+    ("◇", "교육·학습"),
+    ("▣", "진로·취업"),
+    ("✚", "건강·복지"),
+    ("✿", "문화·예술"),
+    ("✈", "여행·힐링"),
+    ("✎", "자기계발"),
+    ("✦", "인사이트"),
+]
+
+
+def build_ticker():
+
+    pills = "".join(
+        f"""
+        <span class="ticker-pill">
+            <span class="ticker-icon">{symbol}</span>
+            {name}
+        </span>
+        """
+        for symbol, name in KEYWORDS
+    )
+
+    return f"""
+    <div class="banner-ticker">
+
+        <div class="ticker-track">
+
+            <div class="ticker-group">
+                {pills}
+            </div>
+
+            <div class="ticker-group" aria-hidden="true">
+                {pills}
+            </div>
+
+        </div>
+
+    </div>
+    """
+
+
+# 6. 소개 페이지 HTML
+
+# 아래 HTML은 독립적인 컴포넌트 내부에서 실행, JavaScript로 실제 스크롤 이벤트를 감지
+INTRO_HTML = """
+<!DOCTYPE html>
+<html lang="ko">
+
+<head>
+<meta charset="UTF-8">
+
+<meta name="viewport"
+      content="width=device-width, initial-scale=1.0">
+
+<style>
+
+/* 기본 설정 */
+
+* {
+    box-sizing: border-box;
+}
+
+html,
+body {
+    margin: 0;
+    padding: 0;
+
+    width: 100%;
+    height: 100%;
+
+    overflow: hidden;
+
+    background: #FAF9F6;
+
+    font-family:
+        "Pretendard",
+        "Noto Sans KR",
+        "Malgun Gothic",
+        sans-serif;
+
+    scrollbar-width: none;
+}
+
+::-webkit-scrollbar {
+    display: none !important;
+}
+
+body {
+    color: #292929;
+}
+
+/* 전체 화면 */
+
+#story-stage {
+    position: relative;
+
+    width: 100%;
+    height: 100vh;
+    height: 100dvh;
+
+    overflow: hidden;
+
+    background: #FAF9F6;
+
+    touch-action: pan-y;
+}
+
+/* 각각의 컷 */
+
+.story-slide {
+    position: absolute;
+
+    top: 0;
+    left: 0;
+
+    width: 100%;
+    height: 100%;
+
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    padding: 24px;
+
+    background: #FAF9F6;
+
+    opacity: 0;
+    visibility: hidden;
+
+    transform: translateY(100%);
+
+    transition:
+        transform .68s cubic-bezier(.22,1,.36,1),
+        opacity .42s ease,
+        visibility 0s linear .68s;
+
+    overflow: hidden;
+}
+
+.story-slide.active {
+    opacity: 1;
+    visibility: visible;
+
+    transform: translateY(0);
+
+    z-index: 3;
+
+    transition:
+        transform .68s cubic-bezier(.22,1,.36,1),
+        opacity .42s ease,
+        visibility 0s;
+}
+
+.story-slide.past {
+    opacity: 1;
+    visibility: visible;
+
+    transform: translateY(-100%);
+
+    z-index: 1;
+}
+
+/* 컷별 배경 */
+.story-slide:nth-child(2) {
+    background: #FFFCFA;
+}
+
+.story-slide:nth-child(3) {
+    background: #FAF9F6;
+}
+
+.story-slide:nth-child(4) {
+    background: #FFFCFA;
+}
+
+/* 1컷 배너 */
+
+.hero-slide {
+    padding: 10px;
+}
+
+.red-banner {
+    position: relative;
+
+    width: 100%;
+    height: 100%;
+
+    overflow: hidden;
+
+    border-radius: 26px;
+
+    background: linear-gradient(
+        125deg,
+        #FF5753 0%,
+        #F52C2C 45%,
+        #D91D20 100%
+    );
+
+    display: flex;
+    flex-direction: column;
+}
+
+.red-banner::before {
+    content: "";
+
+    position: absolute;
+
+    width: 65%;
+    height: 95%;
+
+    right: -20%;
+    top: -40%;
+
+    border-radius: 50%;
+    background: rgba(255,255,255,.07);
+}
+
+.banner-main {
+    position: relative;
+    z-index: 2;
+
+    flex: 1;
+
+    display: grid;
+    grid-template-columns: 1.12fr .88fr;
+
+    align-items: center;
+
+    gap: 20px;
+
+    min-height: 0;
+
+    padding: 25px 7%;
+}
+
+.banner-copy {
+    color: #FFFFFF;
+}
+
+.banner-badge {
+    display: inline-block;
+
+    padding: 9px 16px;
+    margin-bottom: 23px;
+
+    border-radius: 100px;
+
+    background: #FFFFFF;
+    color: #D82424;
+
+    font-size: 13px;
+    font-weight: 800;
+}
+
+.banner-copy h1 {
+    color: #FFFFFF;
+
+    font-size: clamp(30px,4.2vw,57px);
+    font-weight: 900;
+
+    letter-spacing: -2px;
+    line-height: 1.3;
+
+    margin: 0;
+    word-break: keep-all;
+}
+
+.banner-copy h1 em {
+    display: inline-block;
+
+    margin-top: 8px;
+
+    font-style: normal;
+
+    font-size: 1.16em;
+    color: #FFF3B2;
+}
+
+.banner-copy p {
+    margin: 21px 0 0;
+
+    color: #FFFFFF;
+
+    font-size: clamp(13px,1.5vw,18px);
+    line-height: 1.8;
+}
+
+.banner-cat {
+    position: relative;
+
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.banner-cat .cat-svg {
+    width: min(100%,350px);
+
+    animation: cat-float 4s ease-in-out infinite;
+}
+
+@keyframes cat-float {
+    0%,100% {
+        transform: translateY(0);
+    }
+
+    50% {
+        transform: translateY(-12px);
+    }
+}
+
+/* 배너 하단 키워드 */
+
+.banner-ticker {
+    position: relative;
+    z-index: 5;
+
+    flex: 0 0 82px;
+
+    display: flex;
+    align-items: center;
+
+    width: 100%;
+
+    overflow: hidden;
+
+    background: rgba(115,0,0,.15);
+
+    border-top: 1px solid rgba(255,255,255,.25);
+}
+
+.ticker-track {
+    display: flex;
+    align-items: center;
+
+    width: max-content;
+
+    animation: ticker-move 28s linear infinite;
+}
+
+.ticker-group {
+    display: flex;
+    align-items: center;
+
+    flex-shrink: 0;
+
+    gap: 12px;
+    padding-right: 12px;
+}
+
+.ticker-pill {
+    display: inline-flex;
+    align-items: center;
+
+    gap: 8px;
+
+    flex-shrink: 0;
+
+    padding: 11px 18px;
+
+    border-radius: 100px;
+
+    background: #FFFFFF;
+
+    color: #303030;
+
+    font-size: 13px;
+    font-weight: 750;
+
+    white-space: nowrap;
+}
+
+.ticker-icon {
+    color: #EF302B;
+    font-size: 16px;
+}
+
+.banner-ticker:hover .ticker-track {
+    animation-play-state: paused;
+}
+
+@keyframes ticker-move {
+    from {
+        transform: translateX(0);
+    }
+
+    to {
+        transform: translateX(-50%);
+    }
+}
+
+/* 2~4컷 공통 */
+
+.story-content {
+    width: 100%;
+    max-width: 950px;
+
+    margin: 0 auto;
+
+    text-align: center;
+}
+
+.step-number {
+    display: inline-block;
+
+    padding: 7px 19px;
+
+    margin-bottom: 18px;
+
+    border-radius: 100px;
+
+    background: #F02E2D;
+    color: #FFFFFF;
+
+    font-size: 13px;
+    font-weight: 850;
+}
+
+.story-title {
+    margin: 0 0 20px;
+
+    color: #252525;
+
+    font-size: clamp(25px,3vw,42px);
+    line-height: 1.45;
+
+    letter-spacing: -1.5px;
+    font-weight: 900;
+
+    word-break: keep-all;
+}
+
+.story-title strong,
+.final-title strong {
+    color: #F02E2D;
+}
+
+.story-cat {
+    width: clamp(140px,18vw,230px);
+
+    margin: 0 auto 18px;
+}
+
+.cat-svg {
+    display: block;
+
+    width: 100%;
+    height: auto;
+}
+
+.question {
+    width: min(100%,480px);
+
+    margin: 0 auto 16px;
+
+    padding: 15px 24px;
+
+    background: #FFE4CD;
+
+    border-radius: 100px;
+
+    color: #252525;
+
+    font-size: clamp(18px,2vw,25px);
+    font-weight: 900;
+}
+
+.answer {
+    width: min(100%,730px);
+
+    margin: 0 auto;
+
+    padding: 23px 28px;
+
+    background: #DFEEFD;
+
+    border-radius: 33px;
+
+    color: #252525;
+
+    font-size: clamp(17px,1.85vw,24px);
+    font-weight: 800;
+
+    line-height: 1.6;
+
+    word-break: keep-all;
+}
+
+.answer strong {
+    color: #1457B8;
+}
+
+/* 실제 순차 등장 애니메이션 */
+
+/* 처음에는 화면 아래에 숨기고 화면이 active 상태가 된 다음 각 요소가 차례대로 위로 올라옴 */
+
+.reveal-item {
+    opacity: 0;
+
+    transform: translateY(115px) scale(.96);
+
+    filter: blur(6px);
+
+    transition:
+        opacity .55s ease,
+        transform .72s cubic-bezier(.2,.85,.25,1),
+        filter .55s ease;
+
+    will-change: transform, opacity;
+}
+
+.story-slide.show-content .reveal-item {
+    opacity: 1;
+
+    transform: translateY(0) scale(1);
+
+    filter: blur(0);
+}
+
+/* 순서별 등장 시간 */
+.story-slide.show-content .reveal-1 {
+    transition-delay: .08s;
+}
+
+.story-slide.show-content .reveal-2 {
+    transition-delay: .23s;
+}
+
+.story-slide.show-content .reveal-3 {
+    transition-delay: .39s;
+}
+
+.story-slide.show-content .reveal-4 {
+    transition-delay: .55s;
+}
+
+.story-slide.show-content .reveal-5 {
+    transition-delay: .72s;
+}
+
+/* 마지막 컷 */
+
+.final-title {
+    margin: 15px 0 28px;
+
+    color: #252525;
+
+    font-size: clamp(27px,3.4vw,45px);
+    font-weight: 900;
+
+    line-height: 1.5;
+    letter-spacing: -1.4px;
+}
+
+.final-button {
+    display: inline-flex;
+
+    align-items: center;
+    justify-content: center;
+
+    min-height: 68px;
+
+    width: min(100%,650px);
+
+    padding: 15px 22px;
+
+    background: #F02E2D;
+
+    border-radius: 100px;
+
+    color: #FFFFFF;
+
+    text-decoration: none;
+
+    font-size: clamp(16px,2vw,22px);
+    font-weight: 850;
+
+    box-shadow: 0 12px 26px rgba(240,46,45,.2);
+
+    transition:
+        background .2s ease,
+        transform .2s ease;
+}
+
+.final-button:hover {
+    background: #D91D20;
+    color: #FFFFFF;
+
+    transform: translateY(-3px);
+}
+
+/* 모바일 */
+
+@media(max-width:768px) {
+
+    .story-slide {
+        padding: 12px;
+    }
+
+    .hero-slide {
+        padding: 5px;
+    }
+
+    .red-banner {
+        border-radius: 18px;
+    }
+
+    .banner-main {
+        grid-template-columns: 1fr;
+        gap: 8px;
+
+        padding: 18px 16px 10px;
+
+        text-align: center;
+    }
+
+    .banner-copy h1 {
+        font-size: clamp(23px,6vw,35px);
+    }
+
+    .banner-copy p {
+        font-size: 12px;
+        margin-top: 12px;
+    }
+
+    .banner-badge {
+        margin-bottom: 12px;
+        font-size: 11px;
+    }
+
+    .banner-cat .cat-svg {
+        width: min(45vw,165px);
+    }
+
+    .banner-ticker {
+        flex-basis: 65px;
+    }
+
+    .ticker-pill {
+        font-size: 12px;
+        padding: 9px 14px;
+    }
+
+    .story-title {
+        font-size: 25px;
+        margin-bottom: 12px;
+    }
+
+    .story-cat {
+        width: clamp(120px,30vw,165px);
+        margin-bottom: 10px;
+    }
+
+    .question {
+        font-size: 18px;
+        padding: 11px 13px;
+    }
+
+    .answer {
+        font-size: 16px;
+        padding: 16px;
+        border-radius: 23px;
+    }
+
+    .final-title {
+        font-size: 27px;
+    }
+
+    .final-button {
+        min-height: 57px;
+        font-size: 15px;
+    }
+}
+
+/* 낮은 화면에서 내용이 잘리지 않도록 크기 축소 */
+@media(max-height:650px) {
+
+    .story-cat {
+        width: 125px;
+        margin-bottom: 7px;
+    }
+
+    .story-title {
+        margin-bottom: 9px;
+    }
+
+    .question {
+        padding: 9px 15px;
+        margin-bottom: 9px;
+    }
+
+    .answer {
+        padding: 12px 16px;
+    }
+}
+
+/* 접근성: 애니메이션 감소 설정 */
+@media(prefers-reduced-motion:reduce) {
+
+    .story-slide {
+        transition: none !important;
+    }
+
+    .reveal-item {
+        transition: none !important;
+        filter: none !important;
+    }
+
+    .banner-cat .cat-svg,
+    .ticker-track {
+        animation: none !important;
+    }
+}
+
+</style>
+</head>
+
+<body>
+
+<div id="story-stage">
+
+    <!-- 1컷 : 빨간 배너 -->
+
+    <section class="story-slide hero-slide active"
+             data-index="0">
+
+        <div class="red-banner">
+
+            <div class="banner-main">
+
+                <div class="banner-copy">
+
+                    <span class="banner-badge">
+                        ✉ 청년 정책 뉴스레터 플랫폼
+                    </span>
+
+                    <h1>
+                        세상이 궁금해?<br>
+                        쉽고 재밌는 지식 플랫폼,<br>
+                        <em>케찹레터!</em>
+                    </h1>
+
+                    <p>
+                        복잡한 청년정책,<br>
+                        이제 한곳에서 쉽고 재미있게<br>
+                        발견하고 받아보세요.
+                    </p>
+
+                </div>
+
+                <div class="banner-cat">
+                    __CAT__
+                </div>
+
+            </div>
+
+            __TICKER__
+
+        </div>
+
+    </section>
+
+
+    <!-- 2컷 : 어떤 내용을 다루나요? -->
+
+    <section class="story-slide" data-index="1">
+
+        <div class="story-content">
+
+            <div class="step-number reveal-item reveal-1">
+                01
+            </div>
+
+            <h2 class="story-title reveal-item reveal-2">
+
+                케찹레터는
+                <strong>청년 정책을 한눈에 보는</strong><br>
+                플랫폼이에요!
+
+            </h2>
+
+            <div class="story-cat reveal-item reveal-3">
+                __CAT__
+            </div>
+
+            <div class="question reveal-item reveal-4">
+                어떤 내용을 다루나요?
+            </div>
+
+            <div class="answer reveal-item reveal-5">
+
+                <strong>
+                    일자리, 주거, 교육&직업훈련,<br>
+                    금융&복지&문화, 참여&기타
+                </strong>를<br>
+
+                나에게 맞는 정책으로 전해드려요!
+
+            </div>
+
+        </div>
+
+    </section>
+
+
+    <!-- 3컷 : 왜 케찹레터라고 하나요? -->
+
+    <section class="story-slide" data-index="2">
+
+        <div class="story-content">
+
+            <div class="step-number reveal-item reveal-1">
+                02
+            </div>
+
+            <h2 class="story-title reveal-item reveal-2">
+                필요한 정책을 놓치지 않도록
+            </h2>
+
+            <div class="story-cat reveal-item reveal-3">
+                __CAT__
+            </div>
+
+            <div class="question reveal-item reveal-4">
+                왜 케찹레터라고 하나요?
+            </div>
+
+            <div class="answer reveal-item reveal-5">
+
+                <strong>catch up</strong>처럼
+                꼭 필요한 정보를<br>
+
+                한 번에, 보기 좋게 모아<br>
+                전해드리기 때문이에요.
+
+            </div>
+
+        </div>
+
+    </section>
+
+
+    <!-- 4컷 : 마지막 화면 -->
+
+    <section class="story-slide" data-index="3">
+
+        <div class="story-content">
+
+            <div class="step-number reveal-item reveal-1">
+                03
+            </div>
+
+            <h2 class="story-title reveal-item reveal-2">
+                나에게 맞는 정책을 찾아보세요
+            </h2>
+
+            <div class="story-cat reveal-item reveal-3">
+                __CAT__
+            </div>
+
+            <h2 class="final-title reveal-item reveal-4">
+
+                지금, 케찹레터에서<br>
+
+                <strong>
+                    나만의 맞춤형 정책
+                </strong>을 만나보세요!
+
+            </h2>
+
+            <div class="reveal-item reveal-5">
+
+                <a
+                    class="final-button"
+                    href="#"
+                    onclick="goToPolicy(event)"
+                >
+                    내가 선택한 정책들 모아보기 →
+                </a>
+
+            </div>
+
+        </div>
+
+    </section>
+
+</div>
+
+
+<script>
+
+/* 7. JavaScript 화면 전환 */
+
+const slides = Array.from(
+    document.querySelectorAll(".story-slide")
+);
+
+const stage = document.getElementById("story-stage");
+
+let currentIndex = 0;
+let isAnimating = false;
+
+let touchStartY = 0;
+let touchStartX = 0;
+
+/*
+다음 화면으로 전환하는 함수로 이전 화면은 위로 올라가고, 다음 화면은 아래에서 올라옴 - 화면 전환 직후 순차 등장 클래스를 적용 */
+
+function moveToSlide(nextIndex) {
+
+    if (isAnimating) return;
+
+    if (
+        nextIndex < 0 ||
+        nextIndex >= slides.length ||
+        nextIndex === currentIndex
+    ) {
+        return;
+    }
+
+    isAnimating = true;
+
+    const previousSlide = slides[currentIndex];
+    const nextSlide = slides[nextIndex];
+
+    const movingForward = nextIndex > currentIndex;
+
+    /* 다음에 보여줄 화면을 준비 - 앞으로 내려갈 때는 아래에서 시작하고 위로 돌아갈 때는 위에서 시작함 */
+
+    nextSlide.style.transition = "none";
+
+    nextSlide.classList.remove(
+        "active",
+        "past",
+        "show-content"
+    );
+
+    nextSlide.style.transform = movingForward
+        ? "translateY(100%)"
+        : "translateY(-100%)";
+
+    nextSlide.style.opacity = "1";
+    nextSlide.style.visibility = "visible";
+    nextSlide.style.zIndex = "4";
+
+    void nextSlide.offsetHeight;
+
+    nextSlide.style.transition = "";
+
+    /* 이전 화면은 위로/아래로 떠나고 다음 화면은 제자리로 이동 */
+
+    previousSlide.classList.remove("active");
+
+    previousSlide.classList.toggle(
+        "past",
+        movingForward
+    );
+
+    previousSlide.style.transform = movingForward
+        ? "translateY(-100%)"
+        : "translateY(100%)";
+
+    nextSlide.classList.add("active");
+
+    nextSlide.style.transform = "translateY(0)";
+
+    currentIndex = nextIndex;
+
+    setTimeout(() => {
+        nextSlide.classList.add("show-content");
+    }, 230);
+
+    setTimeout(() => {
+
+        slides.forEach((slide, index) => {
+
+            if (index !== currentIndex) {
+
+                slide.classList.remove(
+                    "active",
+                    "show-content"
+                );
+
+                slide.classList.toggle(
+                    "past",
+                    index < currentIndex
+                );
+
+                slide.style.transform = "";
+                slide.style.opacity = "";
+                slide.style.visibility = "";
+                slide.style.zIndex = "";
+
+            }
+
+        });
+
+        isAnimating = false;
+
+    }, 1250);
+}
+
+/* 8. 마우스 휠로 컷 이동 */
+
+stage.addEventListener(
+    "wheel",
+    function(event) {
+
+        event.preventDefault();
+
+        if (isAnimating) return;
+
+        if (Math.abs(event.deltaY) < 8) return;
+
+        if (event.deltaY > 0) {
+            moveToSlide(currentIndex + 1);
+        } else {
+            moveToSlide(currentIndex - 1);
+        }
+    },
+    { passive: false }
+);
+
+
+/* 9. 모바일 터치 스와이프 */
+
+stage.addEventListener(
+    "touchstart",
+    function(event) {
+
+        if (!event.touches.length) return;
+
+        touchStartY = event.touches[0].clientY;
+        touchStartX = event.touches[0].clientX;
+
+    },
+    { passive: true }
+);
+
+stage.addEventListener(
+    "touchend",
+    function(event) {
+
+        if (!event.changedTouches.length) return;
+
+        const deltaY =
+            touchStartY - event.changedTouches[0].clientY;
+
+        const deltaX =
+            touchStartX - event.changedTouches[0].clientX;
+
+        if (
+            Math.abs(deltaY) < 45 ||
+            Math.abs(deltaY) < Math.abs(deltaX)
+        ) {
+            return;
+        }
+
+        if (deltaY > 0) {
+            moveToSlide(currentIndex + 1);
+        } else {
+            moveToSlide(currentIndex - 1);
+        }
+    },
+    { passive: true }
+);
+
+
+/* 10. 키보드 방향키 지원 */
+
+window.addEventListener(
+    "keydown",
+    function(event) {
+
+        if (
+            event.key === "ArrowDown" ||
+            event.key === "PageDown"
+        ) {
+
+            event.preventDefault();
+
+            moveToSlide(currentIndex + 1);
+        }
+
+        if (
+            event.key === "ArrowUp" ||
+            event.key === "PageUp"
+        ) {
+
+            event.preventDefault();
+
+            moveToSlide(currentIndex - 1);
+        }
+    }
+);
+
+/* 마지막 버튼 → Streamlit 2번 페이지 이동 */
+
+function goToPolicy(event) {
+
+    event.preventDefault();
+
+    try {
+
+        // iframe 바깥에 있는 실제 Streamlit 버튼 찾기
+        const parentDocument = window.parent.document;
+
+        const streamlitButton = parentDocument.querySelector(
+            ".st-key-intro_navigation_bridge button"
+        );
+
+        if (streamlitButton) {
+
+            // Streamlit 버튼 실행
+            streamlitButton.click();
+
+        } else {
+
+            alert(
+                "페이지 이동 버튼을 찾지 못했습니다. " +
+                "페이지를 새로고침한 후 다시 시도해 주세요."
+            );
+
+        }
+
+    } catch (error) {
+
+        console.error(
+            "페이지 이동 오류:",
+            error
+        );
+
+        alert(
+            "페이지 이동에 실패했습니다. " +
+            "브라우저 콘솔을 확인해 주세요."
+        );
+
+    }
+
+}
+
+
+/* 11. 첫 화면 초기화 */
+
+slides[0].classList.add("active");
+
+</script>
+
+</body>
+</html>
+"""
+
+# 12. 실제 HTML 삽입
+INTRO_HTML = INTRO_HTML.replace(
+    "__CAT__",
+    CAT_SVG,
+)
+
+INTRO_HTML = INTRO_HTML.replace(
+    "__TICKER__",
+    build_ticker(),
+)
+
+# 13. Streamlit 페이지 이동 버튼
+
+# iframe 내부 HTML 버튼에서 클릭할 실제 Streamlit 버튼 - 사용자에게는 표시하지 않음
+
+st.html("""
+<style>
+.st-key-intro_navigation_bridge {
+    position: absolute !important;
+    left: -9999px !important;
+    top: 0 !important;
+
+    width: 1px !important;
+    height: 1px !important;
+
+    overflow: hidden !important;
+    opacity: 0 !important;
+}
+</style>
+""")
+
+
+with st.container(key="intro_navigation_bridge"):
+
+    if st.button(
+        "맞춤정책 페이지 이동",
+        key="intro_policy_navigation_button",
+    ):
+
+        st.switch_page(
+            "pages/2_맞춤정책추천.py"
+        )
+
+# 14. 소개 페이지 애니메이션 표시
+with st.container(key="intro_animation_frame"):
+
+    components.html(
+        INTRO_HTML,
+        height=700,
+        scrolling=False,
+    )

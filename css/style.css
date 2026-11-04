@@ -1,0 +1,945 @@
+
+/* 통합 CSS */
+
+
+/* 1. 공통 색상 */
+
+:root {
+    --main-green: #176344;
+    --dark-green: #104A33;
+    --page-bg: #FAF9F6;
+    --main-text: #24362E;
+    --sub-text: #68736D;
+    --line-color: #E7EAE4;
+    --card-bg: #FFFFFF;
+}
+
+.stApp {
+    background-color: var(--page-bg);
+    color: var(--main-text);
+}
+
+.block-container {
+    max-width: 1200px;
+    padding-top: 92px;
+    padding-bottom: 60px;
+}
+
+/* Streamlit 기본 헤더와 사이드바 숨김 */
+[data-testid="stHeader"],
+[data-testid="stDecoration"],
+[data-testid="stSidebar"],
+[data-testid="stSidebarCollapsedControl"] {
+    display: none;
+}
+
+.soft-divider {
+    height: 1px;
+    margin: 70px 0;
+    background-color: var(--line-color);
+}
+
+.footer {
+    text-align: center;
+    padding: 50px 0 20px;
+    color: #89918B;
+    font-size: 13px;
+    line-height: 1.8;
+}
+
+
+/* 2. 메인 페이지 상단바 */
+
+.st-key-topbar {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    z-index: 999;
+
+    width: 100%;
+    min-height: 58px;
+    box-sizing: border-box;
+
+    padding: 9px 5%;
+
+    background-color: var(--page-bg);
+    border-bottom: 1px solid var(--line-color);
+}
+
+.st-key-topbar [data-testid="stHorizontalBlock"] {
+    align-items: center;
+    gap: 12px;
+}
+
+.st-key-topbar [data-testid="stVerticalBlock"] {
+    gap: 0;
+}
+
+.catchup-logo {
+    font-size: 22px;
+    font-weight: 800;
+    letter-spacing: -1px;
+    line-height: 1.4;
+
+    color: var(--main-green);
+    white-space: nowrap;
+}
+
+.logo-symbol {
+    margin-right: 5px;
+    font-size: 22px;
+}
+
+.logo-dot {
+    color: #D9A349;
+}
+
+.catchup-nav-link {
+    display: inline-block;
+    padding: 6px 0;
+
+    color: #4F5953 !important;
+    text-decoration: none !important;
+
+    font-size: 13px;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.catchup-nav-link:hover {
+    color: var(--main-green) !important;
+}
+
+.st-key-topbar [data-testid="stPageLink"] a {
+    color: #4F5953 !important;
+    text-decoration: none !important;
+
+    font-size: 13px !important;
+    font-weight: 600 !important;
+
+    white-space: nowrap;
+    padding: 0 !important;
+}
+
+.st-key-topbar [data-testid="stPageLink"] a:hover {
+    color: var(--main-green) !important;
+}
+
+
+/* 3. 중앙 메인 화면 */
+
+.catchup-hero {
+    text-align: center;
+    padding: 65px 15px 18px;
+}
+
+.hero-label {
+    display: inline-block;
+
+    color: var(--main-green);
+    background-color: #E9F2EB;
+
+    padding: 8px 17px;
+    margin-bottom: 26px;
+    border-radius: 40px;
+
+    font-size: 13px;
+    font-weight: 700;
+}
+
+.hero-title {
+    margin: 0;
+
+    color: var(--main-green);
+    font-size: clamp(38px, 5vw, 66px);
+    font-weight: 850;
+
+    letter-spacing: -2.8px;
+    line-height: 1.25;
+    word-break: keep-all;
+}
+
+.hero-description {
+    max-width: 760px;
+    margin: 28px auto 0;
+
+    color: var(--sub-text);
+    font-size: 18px;
+    line-height: 1.8;
+    word-break: keep-all;
+}
+
+
+/* 4. 움직이는 키워드 */
+
+.marquee-section {
+    overflow: hidden;
+    width: 100%;
+    margin: 40px auto 30px;
+    padding: 6px 0;
+}
+
+.marquee-line {
+    overflow: hidden;
+    width: 100%;
+    margin-bottom: 14px;
+}
+
+.marquee-track {
+    display: flex;
+    align-items: center;
+
+    gap: 14px;
+    width: max-content;
+
+    animation: move-left 35s linear infinite;
+}
+
+.marquee-track.reverse {
+    animation-name: move-right;
+    animation-duration: 40s;
+}
+
+.marquee-group {
+    display: flex;
+    align-items: center;
+    flex-shrink: 0;
+    gap: 14px;
+}
+
+.keyword {
+    display: inline-flex;
+    align-items: center;
+    flex-shrink: 0;
+
+    padding: 12px 19px;
+    white-space: nowrap;
+
+    background-color: #FFFFFF;
+    color: #46574C;
+
+    border: 1px solid #EBEDE8;
+    border-radius: 60px;
+
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.keyword-mark {
+    margin-right: 7px;
+    color: var(--main-green);
+}
+
+@keyframes move-left {
+    from {
+        transform: translateX(0);
+    }
+
+    to {
+        transform: translateX(calc(-50% - 7px));
+    }
+}
+
+@keyframes move-right {
+    from {
+        transform: translateX(calc(-50% - 7px));
+    }
+
+    to {
+        transform: translateX(0);
+    }
+}
+
+.marquee-section:hover .marquee-track {
+    animation-play-state: paused;
+}
+
+
+/* 5. 시작하기 / 소개 카드 / Q&A */
+
+.st-key-start-button button {
+    min-height: 52px !important;
+
+    background-color: var(--main-green) !important;
+    color: #FFFFFF !important;
+
+    border: 1px solid var(--main-green) !important;
+    border-radius: 8px !important;
+
+    font-size: 17px !important;
+    font-weight: 700 !important;
+}
+
+.st-key-start-button button:hover {
+    background-color: var(--dark-green) !important;
+    border-color: var(--dark-green) !important;
+}
+
+.section-heading {
+    color: var(--main-green);
+    font-size: 32px;
+    font-weight: 800;
+
+    letter-spacing: -1px;
+    margin-bottom: 15px;
+}
+
+.section-description {
+    color: var(--sub-text);
+    font-size: 16px;
+    line-height: 1.8;
+    margin-bottom: 25px;
+}
+
+.feature-card {
+    min-height: 195px;
+    height: 100%;
+    padding: 27px;
+
+    background-color: #FFFFFF;
+    border: 1px solid #EBEDE8;
+    border-radius: 15px;
+}
+
+.feature-number {
+    color: #55876C;
+    font-size: 13px;
+    font-weight: 800;
+    margin-bottom: 18px;
+}
+
+.feature-title {
+    color: #193E2C;
+    font-size: 20px;
+    font-weight: 750;
+    margin-bottom: 11px;
+}
+
+.feature-description {
+    color: #69736C;
+    font-size: 14px;
+    line-height: 1.8;
+    word-break: keep-all;
+}
+
+#about,
+#faq {
+    scroll-margin-top: 95px;
+}
+
+
+/* 6. 로그인 버튼 및 모달 */
+
+/* 상단 로그인 버튼 */
+.st-key-nav-login button {
+    background-color: #FFFFFF !important;
+    color: #34463B !important;
+
+    border: 1px solid #E0E5DF !important;
+    border-radius: 7px !important;
+
+    min-height: 35px !important;
+    padding: 5px 12px !important;
+
+    font-size: 12px !important;
+    font-weight: 600 !important;
+    box-shadow: none !important;
+}
+
+.st-key-nav-login button:hover {
+    background-color: #F2F6F2 !important;
+    border-color: #B9CCBE !important;
+}
+
+/* 중앙 로그인 모달 */
+div[data-testid="stDialog"] [role="dialog"] {
+    background-color: #FFFFFF !important;
+    border-radius: 16px !important;
+}
+
+.login-brand {
+    text-align: center;
+    padding: 0 0 25px;
+}
+
+.login-logo {
+    color: #176344;
+    font-size: 31px;
+    font-weight: 850;
+    letter-spacing: -1.5px;
+}
+
+.login-logo span {
+    color: #DCA64B;
+}
+
+.login-subtitle {
+    color: #8C948E;
+    font-size: 14px;
+    margin: 0;
+}
+
+.st-key-login-options .stButton > button {
+    width: 100% !important;
+    min-height: 49px !important;
+
+    background-color: #FFFFFF !important;
+    color: #434A45 !important;
+
+    border: 1px solid #DEE3DF !important;
+    border-radius: 8px !important;
+
+    font-size: 14px !important;
+    font-weight: 600 !important;
+    box-shadow: none !important;
+}
+
+.st-key-login-options .st-key-login_kakao button {
+    background-color: #FEE500 !important;
+    color: #191919 !important;
+    border-color: #FEE500 !important;
+}
+
+.st-key-login-options .stButton > button:hover {
+    filter: brightness(0.97);
+    transform: none !important;
+}
+
+.st-key-signup_button button,
+.st-key-find_account_button button {
+    background-color: transparent !important;
+    border: none !important;
+    color: #6D7770 !important;
+
+    font-size: 12px !important;
+    box-shadow: none !important;
+}
+
+
+/* 7. 회원가입 페이지 */
+
+.st-key-signup-page {
+    padding-top: 20px;
+    padding-bottom: 70px;
+}
+
+.signup-heading {
+    text-align: center;
+    padding: 15px 0 45px;
+}
+
+.signup-heading h1 {
+    margin: 0 0 15px;
+
+    color: #202020;
+    font-size: 28px;
+    font-weight: 800;
+    letter-spacing: -1px;
+}
+
+.signup-heading p {
+    color: #91979A;
+    font-size: 13px;
+    line-height: 1.8;
+    margin: 0;
+}
+
+.st-key-signup-page label {
+    font-size: 12px;
+    font-weight: 600;
+    color: #666F72;
+}
+
+.st-key-signup-page input {
+    background-color: #FFFFFF !important;
+    color: #2A3030 !important;
+
+    border: 1px solid #D5D9DC !important;
+    border-radius: 7px !important;
+
+    min-height: 44px !important;
+    font-size: 13px !important;
+    box-shadow: none !important;
+}
+
+.st-key-signup-page input:focus {
+    border-color: #176344 !important;
+}
+
+.st-key-signup-page [data-testid="stTextInput"] {
+    margin-bottom: 12px;
+}
+
+.st-key-phone-verify button {
+    min-height: 44px !important;
+
+    background-color: #FF7516 !important;
+    color: #FFFFFF !important;
+
+    border: 1px solid #FF7516 !important;
+    border-radius: 7px !important;
+
+    font-size: 13px !important;
+    font-weight: 700 !important;
+}
+
+.st-key-phone-verify button:hover {
+    background-color: #E96510 !important;
+    border-color: #E96510 !important;
+}
+
+.signup-agreement-heading {
+    font-size: 13px;
+    font-weight: 700;
+    color: #4E5653;
+
+    margin-top: 30px;
+    margin-bottom: 12px;
+}
+
+.st-key-signup-page [data-testid="stCheckbox"] {
+    margin-bottom: 2px;
+}
+
+.signup-submit-gap {
+    height: 30px;
+}
+
+.st-key-signup-submit button {
+    min-height: 48px !important;
+
+    background-color: #176344 !important;
+    color: #FFFFFF !important;
+
+    border-radius: 7px !important;
+    border: none !important;
+
+    font-size: 15px !important;
+    font-weight: 700 !important;
+}
+
+.st-key-signup-submit button:disabled {
+    background-color: #D1D3D4 !important;
+    color: #FFFFFF !important;
+    opacity: 1 !important;
+}
+
+
+/* 8. 정책 검색 페이지 */
+
+/* 정책 페이지 본문 */
+.stApp:has(.st-key-policy-topbar) .block-container {
+    max-width: 1240px !important;
+    padding-top: 88px !important;
+    padding-bottom: 80px !important;
+}
+
+/* 정책 페이지 전용 상단바 */
+.st-key-policy-topbar {
+    position: fixed !important;
+    top: 0 !important;
+    left: 0 !important;
+    right: 0 !important;
+
+    z-index: 999 !important;
+    width: 100% !important;
+
+    min-height: 58px !important;
+    box-sizing: border-box !important;
+
+    padding: 10px 5% !important;
+
+    background-color: #FAF9F6 !important;
+    border-bottom: 1px solid #E7EAE4 !important;
+}
+
+.st-key-policy-topbar [data-testid="stHorizontalBlock"] {
+    align-items: center !important;
+    gap: 12px !important;
+}
+
+.st-key-policy-topbar [data-testid="stVerticalBlock"] {
+    gap: 0 !important;
+}
+
+.st-key-policy-topbar [data-testid="stPageLink"] a {
+    color: #435047 !important;
+    text-decoration: none !important;
+
+    font-size: 13px !important;
+    font-weight: 600 !important;
+
+    white-space: nowrap !important;
+    padding: 0 !important;
+}
+
+.st-key-policy-topbar [data-testid="stPageLink"] a:hover {
+    color: #176344 !important;
+}
+
+.st-key-policy-logo [data-testid="stPageLink"] a {
+    color: #176344 !important;
+    font-size: 20px !important;
+    font-weight: 800 !important;
+    letter-spacing: -0.8px !important;
+}
+
+/* 페이지 제목 */
+.policy-page-title {
+    color: #203B2C;
+    font-size: clamp(30px, 3.3vw, 43px);
+    font-weight: 800;
+
+    letter-spacing: -1.4px;
+    line-height: 1.35;
+    margin: 18px 0 14px;
+}
+
+.policy-page-subtitle {
+    color: #718077;
+    font-size: 15px;
+    line-height: 1.8;
+    margin-bottom: 30px;
+}
+
+
+/* 9. 관심 분야 복수 선택 */
+
+.st-key-policy-interest-panel {
+    background-color: transparent;
+}
+
+/* Multiselect 전체 */
+.st-key-policy-interest-panel [data-baseweb="select"] > div {
+    background-color: #FFFFFF !important;
+    border: 1px solid #DDE6DF !important;
+    border-radius: 12px !important;
+
+    min-height: 50px !important;
+}
+
+/* 선택된 관심 분야 태그 */
+.st-key-policy-interest-panel
+[data-baseweb="tag"] {
+    background-color: #E6F1E9 !important;
+    border-radius: 8px !important;
+}
+
+/* 태그 글씨 */
+.st-key-policy-interest-panel
+[data-baseweb="tag"] span {
+    color: #176344 !important;
+    font-size: 13px !important;
+    font-weight: 650 !important;
+}
+
+/* 태그 X 아이콘 */
+.st-key-policy-interest-panel
+[data-baseweb="tag"] svg {
+    color: #176344 !important;
+}
+
+/* 선택창 입력 글자 */
+.st-key-policy-interest-panel input {
+    background-color: transparent !important;
+    color: #24362E !important;
+    -webkit-text-fill-color: #24362E !important;
+}
+
+/* 안내 문구 */
+.st-key-policy-interest-panel input::placeholder {
+    color: #84948A !important;
+    -webkit-text-fill-color: #84948A !important;
+}
+
+
+/* 10. 상세 필터 패널 */
+
+.st-key-policy-filter-panel {
+    background-color: #F1F5F2 !important;
+
+    border: 1px solid #DEE7DF !important;
+    border-radius: 16px !important;
+
+    padding: 18px !important;
+}
+
+.st-key-policy-filter-panel label p {
+    color: #344B3B !important;
+    font-size: 13px !important;
+    font-weight: 650 !important;
+}
+
+/* 입력창 */
+.st-key-policy-filter-panel input {
+    background-color: #FFFFFF !important;
+    color: #24362E !important;
+
+    -webkit-text-fill-color: #24362E !important;
+    caret-color: #176344 !important;
+}
+
+.st-key-policy-filter-panel input::placeholder {
+    color: #929B95 !important;
+    -webkit-text-fill-color: #929B95 !important;
+    opacity: 1 !important;
+}
+
+/* 드롭다운 */
+.st-key-policy-filter-panel [data-baseweb="select"] > div {
+    background-color: #FFFFFF !important;
+    color: #24362E !important;
+
+    border-color: #D7E0D8 !important;
+    border-radius: 8px !important;
+}
+
+.st-key-policy-filter-panel [data-baseweb="select"] span {
+    color: #24362E !important;
+}
+
+/* 화살표 아이콘 */
+.st-key-policy-filter-panel [data-baseweb="select"] svg {
+    color: #53695A !important;
+    fill: #53695A !important;
+}
+
+/* 날짜 입력 */
+.st-key-policy-filter-panel [data-testid="stDateInput"] input {
+    background-color: #FFFFFF !important;
+    color: #24362E !important;
+    -webkit-text-fill-color: #24362E !important;
+}
+
+.st-key-policy-filter-panel [data-testid="stDateInput"] button {
+    background-color: #FFFFFF !important;
+    color: #52675A !important;
+}
+
+.st-key-policy-filter-panel [data-testid="stDateInput"] svg {
+    color: #52675A !important;
+}
+
+.st-key-policy-filter-panel input:focus {
+    outline-color: #176344 !important;
+}
+
+
+/* 11. 검색 실행 버튼 */
+
+.st-key-policy-actions button {
+    min-height: 46px !important;
+    border-radius: 8px !important;
+    font-weight: 650 !important;
+}
+
+/* 내 정보 자동입력 / 초기화 */
+.st-key-policy-actions button[kind="secondary"] {
+    background-color: #FFFFFF !important;
+    color: #344B3B !important;
+
+    border: 1px solid #D8E2DB !important;
+}
+
+.st-key-policy-actions button[kind="secondary"]:hover {
+    background-color: #E9F2EB !important;
+    color: #176344 !important;
+    border-color: #176344 !important;
+}
+
+/* 정책 검색 */
+.st-key-policy-actions button[kind="primary"] {
+    background-color: #176344 !important;
+    color: #FFFFFF !important;
+    border: 1px solid #176344 !important;
+}
+
+.st-key-policy-actions button[kind="primary"]:hover {
+    background-color: #104A33 !important;
+    border-color: #104A33 !important;
+}
+
+
+/* 12. 검색 결과 카드 크기 통일 */
+
+/* 카드 외부 크기 */
+[class*="st-key-result_card_"] {
+    box-sizing: border-box !important;
+
+    width: 100% !important;
+    height: 420px !important;
+    min-height: 420px !important;
+    max-height: 420px !important;
+
+    padding: 17px !important;
+
+    background-color: #FFFFFF !important;
+
+    border: 1px solid #E3E9E3 !important;
+    border-radius: 14px !important;
+
+    overflow-y: auto !important;
+    scrollbar-width: thin;
+}
+
+/* 카드 내부 요소 세로 배치 */
+[class*="st-key-result_card_"]
+[data-testid="stVerticalBlock"] {
+    gap: 0.55rem;
+}
+
+/* 정책 분야 */
+[class*="st-key-result_card_"]
+[data-testid="stCaptionContainer"] {
+    color: #748478 !important;
+}
+
+/* 정책명 최대 두 줄 */
+[class*="st-key-result_card_"] h4 {
+    color: #1E3D2C !important;
+    font-size: 17px !important;
+    font-weight: 750 !important;
+    line-height: 1.45 !important;
+
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+
+    overflow: hidden;
+    min-height: 50px;
+}
+
+/* 카드 설명 */
+[class*="st-key-result_card_"] p {
+    font-size: 13px;
+    line-height: 1.6;
+    overflow-wrap: anywhere;
+}
+
+/* 버튼 */
+[class*="st-key-result_card_"] button {
+    min-height: 41px !important;
+    border-radius: 8px !important;
+}
+
+/* AI 요약 버튼 */
+[class*="st-key-card_action_"] button {
+    background-color: #EAF3EC !important;
+    color: #176344 !important;
+
+    border: 1px solid #BDD3C4 !important;
+    border-radius: 8px !important;
+
+    font-size: 13px !important;
+    font-weight: 700 !important;
+}
+
+[class*="st-key-card_action_"] button:hover {
+    background-color: #DDEDE2 !important;
+    color: #104A33 !important;
+    border-color: #A8C5B0 !important;
+}
+
+/* 스크롤바 */
+[class*="st-key-result_card_"]::-webkit-scrollbar {
+    width: 5px;
+}
+
+[class*="st-key-result_card_"]::-webkit-scrollbar-thumb {
+    background-color: #D6E3D9;
+    border-radius: 5px;
+}
+
+
+/* 13. 모바일 */
+
+@media (max-width: 768px) {
+
+    .block-container {
+        padding-top: 110px;
+    }
+
+    .st-key-topbar {
+        padding: 8px 10px;
+        overflow-x: auto;
+    }
+
+    .catchup-logo {
+        font-size: 16px;
+    }
+
+    .logo-symbol {
+        font-size: 15px;
+    }
+
+    .catchup-nav-link,
+    .st-key-topbar [data-testid="stPageLink"] a {
+        font-size: 11px !important;
+    }
+
+    .catchup-hero {
+        padding: 48px 10px 15px;
+    }
+
+    .hero-title {
+        font-size: 35px;
+        letter-spacing: -1.5px;
+    }
+
+    .hero-description {
+        font-size: 15px;
+    }
+
+    .keyword {
+        font-size: 12px;
+        padding: 10px 15px;
+    }
+
+    .section-heading {
+        font-size: 25px;
+    }
+
+    .st-key-signup-page {
+        padding: 5px 10px 40px;
+    }
+
+    .signup-heading h1 {
+        font-size: 25px;
+    }
+
+    .stApp:has(.st-key-policy-topbar) .block-container {
+        padding-top: 105px !important;
+    }
+
+    .st-key-policy-topbar {
+        padding: 9px 12px !important;
+        overflow-x: auto !important;
+    }
+
+    .st-key-policy-topbar [data-testid="stPageLink"] a {
+        font-size: 11px !important;
+    }
+
+    .policy-page-title {
+        font-size: 30px;
+    }
+
+    .st-key-policy-filter-panel {
+        padding: 10px !important;
+    }
+
+    /* 좁은 화면에서는 카드 높이 제한을 해제 */
+    [class*="st-key-result_card_"] {
+        height: auto !important;
+        min-height: 330px !important;
+        max-height: none !important;
+    }
+}
+
+/* 움직임 최소화 설정 */
+@media (prefers-reduced-motion: reduce) {
+    .marquee-track {
+        animation: none !important;
+    }
+}

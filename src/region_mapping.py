@@ -1,11 +1,4 @@
 # 지역 코드 매핑 기능 구현
-"""
-Catch-Up Letter - 지역 코드 매핑
-
-공식적으로 확인한 코드만 지역명으로 변환한다.
-확인하지 않은 코드는 미확인으로 유지한다.
-"""
-
 import json
 from pathlib import Path
 

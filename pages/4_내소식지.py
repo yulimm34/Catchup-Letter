@@ -1,22 +1,3 @@
-
-"""
-Catch-Up Letter - STEP 3-3 내 소식지 편집 및 미리보기
-
-[주요 기능]
-1. AI 요약 페이지에서 담은 정책 목록 조회
-2. 소식지 제목·인사말·마무리 문구 편집
-3. 정책별 요약 및 주의사항 편집
-4. 정책별 소식지 제외 기능
-5. 여러 정책을 하나의 소식지로 미리보기
-6. 텍스트 파일 다운로드
-
-[주의사항]
-- 소식지 데이터는 Streamlit 세션에만 저장된다.
-- 실제 이메일 발송은 수행하지 않는다.
-- 편집 내용은 공식 정책 원문이 아니다.
-- 발송 전 출처 및 정책 모집 상태를 재검증해야 한다.
-"""
-
 from datetime import date
 import re
 import streamlit as st
@@ -361,6 +342,7 @@ for number, (policy_id, item) in enumerate(
             updated_item["benefit_summary"] = benefit.strip()
             updated_item["eligibility_summary"] = eligibility.strip()
             updated_item["cautions"] = cautions.strip()
+            
             # 사용자가 요약 내용을 수정했으므로 이전 자동 검증 결과를 현재 초안에 그대로 적용하지 않음
             updated_item["verification_status"] = "수정 후 재검증 필요"
 
