@@ -1,7 +1,12 @@
 import base64
+import re
 import streamlit as st
 
-# 1. SVG 아이콘 변환
+# 1. 기본 색상 및 SVG 변환
+RED = "#F00812"
+NAV_RED = "#E92825"
+
+
 def svg_uri(svg):
     encoded = base64.b64encode(
         svg.encode("utf-8")
@@ -9,7 +14,7 @@ def svg_uri(svg):
 
     return f"data:image/svg+xml;base64,{encoded}"
 
-
+# 2. 로그인 버튼 아이콘
 KAKAO_ICON = svg_uri("""
 <svg xmlns="http://www.w3.org/2000/svg"
 viewBox="0 0 24 24">
@@ -20,6 +25,7 @@ l4.46-2.4c.6.09 1.22.14 1.84.14
 5.52 0 10-3.5 10-7.82C22 6.5 17.52 3 12 3Z"/>
 </svg>
 """)
+
 
 GOOGLE_ICON = svg_uri("""
 <svg xmlns="http://www.w3.org/2000/svg"
@@ -47,6 +53,7 @@ l-7.73-6c-2.15 1.45-4.92 2.3-8.18 2.3
 </svg>
 """)
 
+
 APPLE_ICON = svg_uri("""
 <svg xmlns="http://www.w3.org/2000/svg"
 viewBox="0 0 24 24">
@@ -67,136 +74,238 @@ d="M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47
 </svg>
 """)
 
+
 EMAIL_ICON = svg_uri("""
 <svg xmlns="http://www.w3.org/2000/svg"
 viewBox="0 0 24 24">
-<rect x="2.5" y="5" width="19" height="14"
-rx="2" fill="none" stroke="#888888"
+<rect
+x="2.5" y="5" width="19" height="14"
+rx="2"
+fill="none"
+stroke="#888888"
 stroke-width="1.8"/>
-<path d="M3.5 7L12 13.7L20.5 7"
-fill="none" stroke="#888888"
+<path
+d="M3.5 7L12 13.7L20.5 7"
+fill="none"
+stroke="#888888"
 stroke-width="1.8"/>
 </svg>
 """)
 
+# 3. 고양이 로고
+CAT_SVG = """
+<svg viewBox="0 0 115 95"
+     xmlns="http://www.w3.org/2000/svg">
 
-# 2. 상단바 CSS
-NAV_CSS = """
+    <path
+        d="M15 42 L22 15 Q25 7 33 18
+           L41 25 Q52 21 64 25
+           L74 14 Q82 7 87 21
+           L95 47 Q102 75 78 84
+           Q47 94 26 80 Q9 68 15 42Z"
+        fill="white"
+        stroke="#F00812"
+        stroke-width="3.8"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+    />
+
+    <circle cx="44" cy="52" r="3" fill="#F00812"/>
+    <circle cx="68" cy="52" r="3" fill="#F00812"/>
+
+    <path
+        d="M53 63 L60 63 L56.5 66
+           M56.5 66 Q50 73 45 66
+           M56.5 66 Q63 73 68 66"
+        fill="none"
+        stroke="#F00812"
+        stroke-width="2.5"
+        stroke-linecap="round"
+    />
+
+    <circle
+        cx="86" cy="73" r="13"
+        fill="white"
+        stroke="#F00812"
+        stroke-width="3.5"
+    />
+
+    <path
+        d="M93 6 L88 18 M107 19 L98 27"
+        fill="none"
+        stroke="#F00812"
+        stroke-width="4"
+        stroke-linecap="round"
+    />
+</svg>
+"""
+
+# 4. 비밀번호 찾기 잠금 편지
+LOCK_SVG = """
+<svg viewBox="0 0 180 175"
+     xmlns="http://www.w3.org/2000/svg">
+
+    <circle cx="90" cy="88" r="69" fill="#FFF0F2"/>
+
+    <path
+        d="M38 75 L90 111 L142 75
+           L142 143 L38 143 Z"
+        fill="white"
+        stroke="#F00812"
+        stroke-width="4"
+        stroke-linejoin="round"
+    />
+
+    <path
+        d="M38 143 L77 106
+           M142 143 L103 106"
+        fill="none"
+        stroke="#F00812"
+        stroke-width="4"
+    />
+
+    <rect
+        x="54" y="37"
+        width="72" height="68"
+        rx="4"
+        fill="white"
+        stroke="#F00812"
+        stroke-width="4"
+    />
+
+    <rect
+        x="76" y="62"
+        width="28" height="26"
+        rx="4"
+        fill="white"
+        stroke="#F00812"
+        stroke-width="3.5"
+    />
+
+    <path
+        d="M82 62 V55 A8 8 0 0 1 98 55 V62"
+        fill="none"
+        stroke="#F00812"
+        stroke-width="3.5"
+    />
+
+    <circle
+        cx="90" cy="73" r="3"
+        fill="#F00812"
+    />
+
+    <path
+        d="M90 75 V81"
+        stroke="#F00812"
+        stroke-width="3"
+    />
+
+    <path
+        d="M139 35 L134 48
+           M156 52 L145 60
+           M20 108 L31 113
+           M23 128 L34 124"
+        fill="none"
+        stroke="#F00812"
+        stroke-width="4"
+        stroke-linecap="round"
+    />
+</svg>
+"""
+
+# 5. 전체 CSS
+STYLE = """
 <style>
 
-/* Streamlit 기본 사이드바 숨김 */
-[data-testid="stSidebar"],
-[data-testid="stSidebarCollapsedControl"],
-[data-testid="stExpandSidebarButton"],
-[data-testid="stHeader"],
-[data-testid="stDecoration"] {
-    display: none !important;
-}
+/* 상단 네비게이션 */
 
-/* 상단바 전체 */
-
-.st-key-catchup_unified_nav {
-    position: relative !important;
-    z-index: 100 !important;
-
-    width: 100% !important;
-    min-height: 66px !important;
-
+.st-key-cu_nav {
     background: #FAF9F6 !important;
-    border-bottom: 1px solid #ECEAE7 !important;
 
-    padding: 10px 4px !important;
-    margin-bottom: 22px !important;
+    border-bottom:
+        1px solid #ECEAE7 !important;
 
-    visibility: visible !important;
-    opacity: 1 !important;
+    padding: 8px 5px !important;
+    margin-bottom: 18px !important;
 }
 
-.st-key-catchup_unified_nav
+.st-key-cu_nav
 [data-testid="stHorizontalBlock"] {
     align-items: center !important;
-    gap: 9px !important;
+    gap: 7px !important;
 }
 
-/* 빨간 CATCH UP 로고 */
 
-.st-key-catchup_nav_logo button {
+/* 상단 로고 및 메뉴 */
+
+.st-key-cu_logo button,
+.st-key-cu_intro button,
+.st-key-cu_policy button,
+.st-key-cu_faq button {
     background: transparent !important;
-    border: none !important;
-    box-shadow: none !important;
-
-    padding: 0 !important;
-    min-height: 43px !important;
-
-    justify-content: flex-start !important;
-}
-
-.st-key-catchup_nav_logo button p,
-.st-key-catchup_nav_logo button span {
-    color: #E92825 !important;
-    -webkit-text-fill-color: #E92825 !important;
-
-    font-size: 26px !important;
-    font-weight: 950 !important;
-
-    font-style: italic !important;
-    letter-spacing: -1.6px !important;
-    white-space: nowrap !important;
-}
-
-/* 메뉴 버튼 공통 */
-
-.st-key-catchup_nav_intro button,
-.st-key-catchup_nav_policy button,
-.st-key-catchup_nav_faq button {
-
-    position: relative !important;
-
-    min-height: 43px !important;
-    width: 100% !important;
-
-    padding: 9px 5px !important;
-
-    background: transparent !important;
-    background-color: transparent !important;
 
     border: none !important;
     border-radius: 0 !important;
+
     box-shadow: none !important;
 
-    color: #262626 !important;
-    -webkit-text-fill-color: #262626 !important;
-
-    transition: color .16s ease !important;
+    min-height: 40px !important;
+    padding: 4px !important;
 }
 
-/* 메뉴 텍스트 */
-.st-key-catchup_nav_intro button p,
-.st-key-catchup_nav_policy button p,
-.st-key-catchup_nav_faq button p {
 
-    color: #262626 !important;
-    -webkit-text-fill-color: #262626 !important;
+/* 로고 글씨 */
 
-    font-size: 14px !important;
+.st-key-cu_logo button p {
+    color: #E92825 !important;
+    -webkit-text-fill-color: #E92825 !important;
+
+    font-size: 25px !important;
+    font-weight: 950 !important;
+    font-style: italic !important;
+
+    white-space: nowrap !important;
+}
+
+
+/* 일반 메뉴 글씨 */
+
+.st-key-cu_intro button p,
+.st-key-cu_policy button p,
+.st-key-cu_faq button p {
+    color: #242424 !important;
+    -webkit-text-fill-color: #242424 !important;
+
+    font-size: 13px !important;
     font-weight: 750 !important;
 
     white-space: nowrap !important;
 }
 
-/* 밑줄 기본 상태: 보이지 않음 */
 
-.st-key-catchup_nav_intro button::after,
-.st-key-catchup_nav_policy button::after,
-.st-key-catchup_nav_faq button::after {
+/* 상단 메뉴 마우스 오버 - 빨간 글씨 + 빨간 밑줄 */
 
+.st-key-cu_intro button,
+.st-key-cu_policy button,
+.st-key-cu_faq button {
+    position: relative !important;
+
+    transition:
+        color 0.2s ease !important;
+}
+
+/* 기본 밑줄 */
+
+.st-key-cu_intro button::after,
+.st-key-cu_policy button::after,
+.st-key-cu_faq button::after {
     content: "" !important;
 
     position: absolute !important;
 
-    left: 5px !important;
-    right: 5px !important;
-    bottom: 2px !important;
+    left: 8px !important;
+    right: 8px !important;
+    bottom: 0 !important;
 
     height: 2px !important;
 
@@ -205,505 +314,1521 @@ NAV_CSS = """
     transform: scaleX(0);
     transform-origin: center;
 
-    transition: transform .18s ease !important;
+    transition:
+        transform 0.2s ease !important;
 }
 
-/* 마우스를 올렸을 때 */
 
-.st-key-catchup_nav_intro button:hover,
-.st-key-catchup_nav_policy button:hover,
-.st-key-catchup_nav_faq button:hover {
+/* 마우스 오버: 버튼 배경 유지 */
 
+.st-key-cu_intro button:hover,
+.st-key-cu_policy button:hover,
+.st-key-cu_faq button:hover {
     background: transparent !important;
-    border: none !important;
 
-    color: #E92825 !important;
-    -webkit-text-fill-color: #E92825 !important;
-}
-
-.st-key-catchup_nav_intro button:hover p,
-.st-key-catchup_nav_policy button:hover p,
-.st-key-catchup_nav_faq button:hover p {
-
-    color: #E92825 !important;
-    -webkit-text-fill-color: #E92825 !important;
-}
-
-.st-key-catchup_nav_intro button:hover::after,
-.st-key-catchup_nav_policy button:hover::after,
-.st-key-catchup_nav_faq button:hover::after {
-    transform: scaleX(1);
-}
-
-/* 클릭한 메뉴: primary 상태로 유지 */
-
-.st-key-catchup_nav_intro button[kind="primary"],
-.st-key-catchup_nav_policy button[kind="primary"],
-.st-key-catchup_nav_faq button[kind="primary"] {
-
-    background: transparent !important;
     border: none !important;
     box-shadow: none !important;
+}
 
+
+/* 마우스 오버: 글씨 */
+
+.st-key-cu_intro button:hover p,
+.st-key-cu_policy button:hover p,
+.st-key-cu_faq button:hover p {
     color: #E92825 !important;
     -webkit-text-fill-color: #E92825 !important;
 }
 
-.st-key-catchup_nav_intro button[kind="primary"] p,
-.st-key-catchup_nav_policy button[kind="primary"] p,
-.st-key-catchup_nav_faq button[kind="primary"] p {
 
-    color: #E92825 !important;
-    -webkit-text-fill-color: #E92825 !important;
+/* 마우스 오버: 밑줄 */
+
+.st-key-cu_intro button:hover::after,
+.st-key-cu_policy button:hover::after,
+.st-key-cu_faq button:hover::after {
+    transform: scaleX(1) !important;
 }
 
-.st-key-catchup_nav_intro button[kind="primary"]::after,
-.st-key-catchup_nav_policy button[kind="primary"]::after,
-.st-key-catchup_nav_faq button[kind="primary"]::after {
-    transform: scaleX(1);
-}
 
-/* 버튼 클릭 중 효과 */
-.st-key-catchup_nav_intro button:active,
-.st-key-catchup_nav_policy button:active,
-.st-key-catchup_nav_faq button:active {
+/* 현재 선택된 메뉴도 빨간색 유지 */
+
+.st-key-cu_intro button[kind="primary"],
+.st-key-cu_policy button[kind="primary"],
+.st-key-cu_faq button[kind="primary"],
+.st-key-cu_intro button[data-testid="stBaseButton-primary"],
+.st-key-cu_policy button[data-testid="stBaseButton-primary"],
+.st-key-cu_faq button[data-testid="stBaseButton-primary"] {
     background: transparent !important;
+    border: none !important;
 }
 
-/* 메뉴 사이 구분선 */
-
-.catchup-nav-divider {
-    color: #BDBDBD;
-    font-size: 17px;
-    text-align: center;
+.st-key-cu_intro button[kind="primary"] p,
+.st-key-cu_policy button[kind="primary"] p,
+.st-key-cu_faq button[kind="primary"] p,
+.st-key-cu_intro button[data-testid="stBaseButton-primary"] p,
+.st-key-cu_policy button[data-testid="stBaseButton-primary"] p,
+.st-key-cu_faq button[data-testid="stBaseButton-primary"] p {
+    color: #E92825 !important;
+    -webkit-text-fill-color: #E92825 !important;
 }
 
-/* 달 모양 */
-
-.catchup-nav-moon {
-    text-align: center;
-    color: #777777;
-    font-size: 23px;
-    line-height: 38px;
+.st-key-cu_intro button[kind="primary"]::after,
+.st-key-cu_policy button[kind="primary"]::after,
+.st-key-cu_faq button[kind="primary"]::after,
+.st-key-cu_intro button[data-testid="stBaseButton-primary"]::after,
+.st-key-cu_policy button[data-testid="stBaseButton-primary"]::after,
+.st-key-cu_faq button[data-testid="stBaseButton-primary"]::after {
+    transform: scaleX(1) !important;
 }
 
-/* 로그인 버튼 */
 
-.st-key-catchup_unified_login button {
-    min-height: 37px !important;
+/* 상단 로그인 버튼 */
+
+.st-key-cu_nav_login button {
+    min-height: 35px !important;
 
     background: #FFFFFF !important;
 
-    border: 1px solid #DCDCDC !important;
+    border: 1px solid #DDDDDD !important;
     border-radius: 99px !important;
 
     box-shadow: none !important;
+
+    transition:
+        background-color 0.2s ease,
+        border-color 0.2s ease !important;
 }
 
-.st-key-catchup_unified_login button p {
-    color: #262626 !important;
-    -webkit-text-fill-color: #262626 !important;
+.st-key-cu_nav_login button p {
+    color: #222222 !important;
+    -webkit-text-fill-color: #222222 !important;
 
-    font-size: 13px !important;
-    font-weight: 700 !important;
+    font-weight: 750 !important;
 }
 
-.st-key-catchup_unified_login button:hover {
-    background: #FFF1F1 !important;
+
+/* 로그인 버튼 hover */
+
+.st-key-cu_nav_login button:hover {
+    background: #FFF1F2 !important;
+
     border-color: #E92825 !important;
 }
 
-.st-key-catchup_unified_login button:hover p {
+.st-key-cu_nav_login button:hover p {
     color: #E92825 !important;
     -webkit-text-fill-color: #E92825 !important;
 }
 
-/* 모바일 */
 
-@media(max-width:768px) {
+/* 달 아이콘 */
 
-    .st-key-catchup_unified_nav {
-        overflow-x: auto !important;
-        padding: 8px 0 !important;
-    }
-
-    .st-key-catchup_nav_logo button p {
-        font-size: 18px !important;
-    }
-
-    .st-key-catchup_nav_intro button p,
-    .st-key-catchup_nav_policy button p,
-    .st-key-catchup_nav_faq button p {
-        font-size: 11px !important;
-    }
-}
-
-</style>
-"""
-
-# 3. 로그인 팝업 스타일
-LOGIN_CSS = """
-<style>
-
-/* 팝업 배경 */
-[data-testid="stDialog"] [role="dialog"] {
-    background: #FFFFFF !important;
-    border-radius: 18px !important;
-}
-
-/* 팝업 상단 */
-.catchup-login-brand {
-    text-align: center;
-    padding: 18px 0 28px;
-}
-
-.catchup-login-title {
-    color: #E92825 !important;
-    -webkit-text-fill-color: #E92825 !important;
-
-    font-size: 42px !important;
-    font-weight: 900 !important;
-
-    letter-spacing: -1.5px;
-    margin-bottom: 15px;
-}
-
-.catchup-login-subtitle {
-    color: #777777 !important;
-    -webkit-text-fill-color: #777777 !important;
-
-    font-size: 21px;
+.cu-moon {
+    color: #555555;
+    font-size: 23px;
     text-align: center;
 }
 
-/* 로그인 버튼 기본 흰색 */
-.st-key-cl_login_kakao button,
-.st-key-cl_login_google button,
-.st-key-cl_login_apple button,
-.st-key-cl_login_email button {
 
-    position: relative !important;
+/* 팝업 검은색 이중 프레임 제거 / 기존 정상 작동 코드 유지 */
 
+/* 검은색 바깥 컨테이너 */
+
+div[data-testid="stDialog"]
+> div:has(> section[role="dialog"]) {
+    width: 445px !important;
+
+    min-width: 0 !important;
+    max-width: calc(100vw - 24px) !important;
+
+    flex: 0 1 445px !important;
+
+    background: transparent !important;
+    background-color: transparent !important;
+
+    padding: 0 !important;
+    margin: 0 !important;
+
+    border: none !important;
+    border-radius: 27px !important;
+
+    box-shadow: none !important;
+
+    box-sizing: border-box !important;
+    overflow: visible !important;
+}
+
+
+/* 실제 흰색 팝업 */
+
+div[data-testid="stDialog"]
+section[role="dialog"] {
     width: 100% !important;
-    min-height: 58px !important;
+
+    min-width: 0 !important;
+    max-width: 100% !important;
+
+    margin: 0 !important;
+    padding: 0 !important;
 
     background: #FFFFFF !important;
     background-color: #FFFFFF !important;
 
-    border: 1px solid #B7B7B7 !important;
+    border: none !important;
+    border-radius: 27px !important;
+
+    color: #222222 !important;
+    color-scheme: light !important;
+
+    box-sizing: border-box !important;
+
+    box-shadow:
+        0 14px 40px rgba(61, 28, 45, .18) !important;
+
+    overflow: hidden !important;
+}
+
+
+/* 아이디 / 비밀번호 찾기 크기 동일 */
+
+div[data-testid="stDialog"]
+section[role="dialog"]:has(.cu-recovery-marker) {
+    height: min(730px, calc(100dvh - 28px)) !important;
+
+    min-height: 0 !important;
+    max-height: calc(100dvh - 28px) !important;
+}
+
+
+/* 팝업 내부 */
+
+div[data-testid="stDialog"]
+section[role="dialog"]
+[data-testid="stDialogContent"] {
+    width: 100% !important;
+
+    min-width: 0 !important;
+    max-width: 100% !important;
+
+    box-sizing: border-box !important;
+
+    background: #FFFFFF !important;
+
+    border: none !important;
+    box-shadow: none !important;
+}
+
+
+/* 찾기 팝업 내부 여백 */
+
+div[data-testid="stDialog"]
+section[role="dialog"]:has(.cu-recovery-marker)
+[data-testid="stDialogContent"] {
+    height: 100% !important;
+    max-height: 100% !important;
+
+    padding: 5px 23px 20px !important;
+
+    overflow-y: auto !important;
+    overflow-x: hidden !important;
+
+    scrollbar-width: none !important;
+    -ms-overflow-style: none !important;
+}
+
+
+/* 스크롤바 숨김 */
+
+div[data-testid="stDialog"]
+section[role="dialog"],
+div[data-testid="stDialog"]
+section[role="dialog"] * {
+    scrollbar-width: none !important;
+}
+
+div[data-testid="stDialog"]
+section[role="dialog"]::-webkit-scrollbar,
+div[data-testid="stDialog"]
+section[role="dialog"] *::-webkit-scrollbar {
+    display: none !important;
+    width: 0 !important;
+    height: 0 !important;
+}
+
+
+/* 내부 레이아웃 */
+
+div[data-testid="stDialog"]
+section[role="dialog"]
+[data-testid="stVerticalBlock"] {
+    min-width: 0 !important;
+    max-width: 100% !important;
+
+    box-sizing: border-box !important;
+}
+
+div[data-testid="stDialog"]
+section[role="dialog"]:has(.cu-recovery-marker)
+[data-testid="stVerticalBlock"] {
+    gap: 0.55rem !important;
+}
+
+
+/* 닫기 버튼 */
+
+div[data-testid="stDialog"]
+section[role="dialog"]
+button[aria-label="Close"],
+div[data-testid="stDialog"]
+section[role="dialog"]
+button[aria-label="Close dialog"] {
+    background: transparent !important;
+
+    border: none !important;
+    box-shadow: none !important;
+
+    color: #777777 !important;
+}
+
+
+/* 팝업 제목 공간 */
+
+div[data-testid="stDialog"]
+section[role="dialog"]
+[data-testid="stDialogHeader"] {
+    background: #FFFFFF !important;
+}
+
+div[data-testid="stDialog"]
+section[role="dialog"]
+[data-testid="stDialogHeader"] h1 {
+    font-size: 0 !important;
+    line-height: 0 !important;
+    margin: 0 !important;
+}
+
+
+/* 계정 찾기 로고 */
+
+.cu-recovery-brand {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+
+    gap: 2px;
+    margin: 0 auto 3px;
+}
+
+.cu-recovery-brand svg {
+    width: 95px;
+    height: 80px;
+
+    flex-shrink: 0;
+}
+
+.cu-recovery-brand strong {
+    color: #F00812 !important;
+    -webkit-text-fill-color: #F00812 !important;
+
+    font-size: 35px;
+    font-weight: 950;
+    font-style: italic;
+
+    letter-spacing: -2px;
+    white-space: nowrap;
+}
+
+.cu-recovery-title {
+    color: #111111 !important;
+    -webkit-text-fill-color: #111111 !important;
+
+    text-align: center;
+
+    font-size: 28px;
+    font-weight: 900;
+
+    letter-spacing: -1px;
+
+    margin: 3px 0 5px;
+}
+
+.cu-recovery-desc {
+    color: #666666 !important;
+    -webkit-text-fill-color: #666666 !important;
+
+    text-align: center;
+
+    font-size: 14px;
+    line-height: 1.6;
+
+    margin: 0 0 15px;
+
+    word-break: keep-all;
+}
+
+
+/* 아이디 / 비밀번호 찾기 탭 */
+
+.st-key-cu_tab_id button,
+.st-key-cu_tab_password button {
+    width: 100% !important;
+    min-height: 53px !important;
+
+    background: #F2F2F5 !important;
+
+    border: 1px solid #DDDDDD !important;
     border-radius: 12px !important;
+
+    box-shadow: none !important;
+
+    transition:
+        background-color 0.2s ease,
+        border-color 0.2s ease !important;
+}
+
+.st-key-cu_tab_id button p,
+.st-key-cu_tab_password button p {
+    color: #444444 !important;
+    -webkit-text-fill-color: #444444 !important;
+
+    font-size: 16px !important;
+    font-weight: 850 !important;
+}
+
+
+/* 선택된 탭 */
+
+.st-key-cu_tab_id button[kind="primary"],
+.st-key-cu_tab_password button[kind="primary"],
+.st-key-cu_tab_id button[data-testid="stBaseButton-primary"],
+.st-key-cu_tab_password button[data-testid="stBaseButton-primary"] {
+    background: #FFF1F3 !important;
+
+    border: 1.5px solid #F00812 !important;
+}
+
+.st-key-cu_tab_id button[kind="primary"] p,
+.st-key-cu_tab_password button[kind="primary"] p,
+.st-key-cu_tab_id button[data-testid="stBaseButton-primary"] p,
+.st-key-cu_tab_password button[data-testid="stBaseButton-primary"] p {
+    color: #DE1018 !important;
+    -webkit-text-fill-color: #DE1018 !important;
+}
+
+
+/* 탭 hover */
+
+.st-key-cu_tab_id button:hover,
+.st-key-cu_tab_password button:hover {
+    border-color: #E92825 !important;
+    background: #FFF1F3 !important;
+}
+
+.st-key-cu_tab_id button:hover p,
+.st-key-cu_tab_password button:hover p {
+    color: #E92825 !important;
+    -webkit-text-fill-color: #E92825 !important;
+}
+
+
+/* 방법 1 / 방법 2 */
+
+.cu-method-heading {
+    display: flex;
+    align-items: center;
+
+    gap: 9px;
+    margin: 13px 0 6px;
+}
+
+.cu-method-pill {
+    background: #FFE2E6;
+    color: #D81722;
+
+    padding: 6px 13px;
+    border-radius: 99px;
+
+    font-size: 13px;
+    font-weight: 850;
+
+    white-space: nowrap;
+}
+
+.cu-method-description {
+    font-size: 12px;
+    color: #666666;
+}
+
+.cu-separator {
+    height: 1px;
+    background: #E9E9E9;
+
+    margin: 10px 0 5px;
+}
+
+
+/* 이메일 / 휴대폰 선택 카드 */
+
+.st-key-cu_method_email button,
+.st-key-cu_method_phone button {
+    min-height: 46px !important;
+
+    background: #F5F5F6 !important;
+
+    border: none !important;
+    border-radius: 12px !important;
+
+    padding: 8px 14px !important;
+
+    justify-content: flex-start !important;
+
+    box-shadow: none !important;
+
+    transition:
+        background-color 0.2s ease !important;
+}
+
+.st-key-cu_method_email button p,
+.st-key-cu_method_phone button p {
+    color: #222222 !important;
+    -webkit-text-fill-color: #222222 !important;
+
+    font-size: 14px !important;
+    font-weight: 800 !important;
+}
+
+
+/* 선택된 방법 */
+
+.st-key-cu_method_email button[kind="primary"],
+.st-key-cu_method_phone button[kind="primary"],
+.st-key-cu_method_email button[data-testid="stBaseButton-primary"],
+.st-key-cu_method_phone button[data-testid="stBaseButton-primary"] {
+    background: #FFF0F2 !important;
+}
+
+
+/* 선택 카드 hover */
+
+.st-key-cu_method_email button:hover,
+.st-key-cu_method_phone button:hover {
+    background: #FFF0F2 !important;
+}
+
+.st-key-cu_method_email button:hover p,
+.st-key-cu_method_phone button:hover p {
+    color: #E92825 !important;
+    -webkit-text-fill-color: #E92825 !important;
+}
+
+
+/* 입력창 */
+
+div[data-testid="stDialog"]
+[data-testid="stTextInput"]
+[data-baseweb="input"],
+
+div[data-testid="stDialog"]
+[data-testid="stTextInput"]
+[data-baseweb="input"] > div {
+    background: #FFFFFF !important;
+    border-radius: 11px !important;
+}
+
+div[data-testid="stDialog"]
+[data-testid="stTextInput"]
+[data-baseweb="input"] {
+    border: 1px solid #DDE0E4 !important;
 
     box-shadow: none !important;
 }
 
-/* 버튼 글자 */
-.st-key-cl_login_kakao button p,
-.st-key-cl_login_google button p,
-.st-key-cl_login_apple button p,
-.st-key-cl_login_email button p {
+div[data-testid="stDialog"]
+[data-testid="stTextInput"] input {
+    background: #FFFFFF !important;
 
-    color: #262626 !important;
-    -webkit-text-fill-color: #262626 !important;
+    color: #222222 !important;
+    -webkit-text-fill-color: #222222 !important;
 
-    font-size: 16px !important;
+    min-height: 45px !important;
+    height: 45px !important;
+
+    font-size: 13px !important;
+    border: none !important;
+}
+
+div[data-testid="stDialog"]
+[data-testid="stTextInput"] input::placeholder {
+    color: #999999 !important;
+    -webkit-text-fill-color: #999999 !important;
+}
+
+
+/* 이메일 입력창 아이콘 복구 */
+
+[data-testid="stDialog"]
+[data-testid="stTextInput"]:has(
+    input[aria-label="가입한 이메일"]
+)
+[data-baseweb="input"],
+
+[data-testid="stDialog"]
+[data-testid="stTextInput"]:has(
+    input[aria-label="비밀번호 찾기 이메일"]
+)
+[data-baseweb="input"] {
+    position: relative !important;
+}
+
+
+/* 편지 아이콘 */
+
+[data-testid="stDialog"]
+[data-testid="stTextInput"]:has(
+    input[aria-label="가입한 이메일"]
+)
+[data-baseweb="input"]::before,
+
+[data-testid="stDialog"]
+[data-testid="stTextInput"]:has(
+    input[aria-label="비밀번호 찾기 이메일"]
+)
+[data-baseweb="input"]::before {
+    content: "" !important;
+
+    position: absolute !important;
+
+    left: 13px !important;
+    top: 50% !important;
+
+    transform: translateY(-50%) !important;
+
+    width: 22px !important;
+    height: 22px !important;
+
+    background-image:
+        url("__EMAIL_ICON__") !important;
+
+    background-size: contain !important;
+    background-position: center !important;
+    background-repeat: no-repeat !important;
+
+    z-index: 2 !important;
+    pointer-events: none !important;
+}
+
+
+/* 아이콘과 입력 글씨가 겹치지 않도록 */
+
+[data-testid="stDialog"]
+[data-testid="stTextInput"]:has(
+    input[aria-label="가입한 이메일"]
+) input,
+
+[data-testid="stDialog"]
+[data-testid="stTextInput"]:has(
+    input[aria-label="비밀번호 찾기 이메일"]
+) input {
+    padding-left: 43px !important;
+}
+
+
+/* 비밀번호 찾기 일러스트 */
+
+.cu-lock-art {
+    text-align: center;
+    padding: 10px 0 5px;
+}
+
+.cu-lock-art svg {
+    width: 158px;
+    height: 158px;
+}
+
+.cu-field-title {
+    color: #191919;
+
+    font-weight: 850;
+    font-size: 15px;
+
+    margin: 3px 0 8px;
+}
+
+
+/* 빨간 제출 버튼 */
+
+.st-key-cu_recovery_submit button {
+    width: 100% !important;
+    min-height: 52px !important;
+
+    background: #F00812 !important;
+
+    border: none !important;
+    border-radius: 99px !important;
+
+    margin-top: 10px !important;
+
+    box-shadow: none !important;
+
+    transition:
+        background-color 0.2s ease !important;
+}
+
+.st-key-cu_recovery_submit button p {
+    color: #FFFFFF !important;
+    -webkit-text-fill-color: #FFFFFF !important;
+
+    font-size: 18px !important;
+    font-weight: 900 !important;
+}
+
+
+/* 제출 버튼 hover */
+
+.st-key-cu_recovery_submit button:hover {
+    background: #D71920 !important;
+}
+
+.st-key-cu_recovery_submit button:hover p {
+    color: #FFFFFF !important;
+    -webkit-text-fill-color: #FFFFFF !important;
+}
+
+
+/* 로그인으로 돌아가기 */
+
+.st-key-cu_recovery_back button {
+    width: 100% !important;
+    min-height: 28px !important;
+
+    border: none !important;
+    background: transparent !important;
+
+    box-shadow: none !important;
+}
+
+.st-key-cu_recovery_back button p {
+    color: #888888 !important;
+    -webkit-text-fill-color: #888888 !important;
+
+    font-size: 12px !important;
+}
+
+
+/* 돌아가기 hover */
+
+.st-key-cu_recovery_back button:hover {
+    background: transparent !important;
+    border: none !important;
+}
+
+.st-key-cu_recovery_back button:hover p {
+    color: #E92825 !important;
+    -webkit-text-fill-color: #E92825 !important;
+}
+
+
+/* 로그인 메인 팝업 */
+
+.cu-login-brand {
+    text-align: center;
+    padding: 12px 0 18px;
+}
+
+.cu-login-brand strong {
+    color: #E92825 !important;
+    -webkit-text-fill-color: #E92825 !important;
+
+    font-size: 36px;
+    font-weight: 950;
+    font-style: italic;
+}
+
+.cu-login-brand p {
+    color: #777777;
+    font-size: 16px;
+}
+
+
+/* 소셜 로그인 버튼 */
+
+[class*="st-key-cu_social_"] button {
+    min-height: 51px !important;
+
+    background: #FFFFFF !important;
+
+    border: 1px solid #CCCCCC !important;
+    border-radius: 11px !important;
+
+    box-shadow: none !important;
+}
+
+[class*="st-key-cu_social_"] button p {
+    color: #242424 !important;
+    -webkit-text-fill-color: #242424 !important;
+
     font-weight: 750 !important;
 }
 
-/* 마우스 hover 시 빨간색 */
-.st-key-cl_login_kakao button:hover,
-.st-key-cl_login_google button:hover,
-.st-key-cl_login_apple button:hover,
-.st-key-cl_login_email button:hover {
 
+/* 로그인 아이콘 복구 */
+
+.st-key-cu_social_kakao button,
+.st-key-cu_social_google button,
+.st-key-cu_social_apple button,
+.st-key-cu_social_email button {
+    position: relative !important;
+
+    transition:
+        background-color 0.2s ease,
+        border-color 0.2s ease !important;
+}
+
+.st-key-cu_social_kakao button::before,
+.st-key-cu_social_google button::before,
+.st-key-cu_social_apple button::before,
+.st-key-cu_social_email button::before {
+    content: "" !important;
+
+    position: absolute !important;
+    left: 16px !important;
+
+    width: 24px !important;
+    height: 24px !important;
+
+    background-size: contain !important;
+    background-position: center !important;
+    background-repeat: no-repeat !important;
+
+    pointer-events: none !important;
+}
+
+
+/* 개별 아이콘 */
+
+.st-key-cu_social_kakao button::before {
+    background-image:
+        url("__KAKAO_ICON__") !important;
+}
+
+.st-key-cu_social_google button::before {
+    background-image:
+        url("__GOOGLE_ICON__") !important;
+}
+
+.st-key-cu_social_apple button::before {
+    background-image:
+        url("__APPLE_ICON__") !important;
+}
+
+.st-key-cu_social_email button::before {
+    background-image:
+        url("__EMAIL_ICON__") !important;
+}
+
+
+/* 로그인 버튼 hover - 빨간 배경 + 흰색 글씨 + 흰색 아이콘 */
+
+.st-key-cu_social_kakao button:hover,
+.st-key-cu_social_google button:hover,
+.st-key-cu_social_apple button:hover,
+.st-key-cu_social_email button:hover {
     background: #E92825 !important;
-    background-color: #E92825 !important;
 
     border-color: #E92825 !important;
 }
 
-.st-key-cl_login_kakao button:hover p,
-.st-key-cl_login_google button:hover p,
-.st-key-cl_login_apple button:hover p,
-.st-key-cl_login_email button:hover p {
 
+/* 글씨 흰색 */
+
+.st-key-cu_social_kakao button:hover p,
+.st-key-cu_social_google button:hover p,
+.st-key-cu_social_apple button:hover p,
+.st-key-cu_social_email button:hover p {
     color: #FFFFFF !important;
     -webkit-text-fill-color: #FFFFFF !important;
 }
 
-/* 로그인 버튼 아이콘 */
-.st-key-cl_login_kakao button::before,
-.st-key-cl_login_google button::before,
-.st-key-cl_login_apple button::before,
-.st-key-cl_login_email button::before {
 
-    content: "" !important;
+/* 아이콘 흰색 */
 
-    position: absolute !important;
-    left: 12% !important;
-
-    width: 25px !important;
-    height: 25px !important;
-
-    background-repeat: no-repeat !important;
-    background-position: center !important;
-    background-size: contain !important;
+.st-key-cu_social_kakao button:hover::before,
+.st-key-cu_social_google button:hover::before,
+.st-key-cu_social_apple button:hover::before,
+.st-key-cu_social_email button:hover::before {
+    filter: brightness(0) invert(1) !important;
 }
 
-.st-key-cl_login_kakao button::before {
-    background-image: url("__KAKAO__") !important;
-}
-
-.st-key-cl_login_google button::before {
-    background-image: url("__GOOGLE__") !important;
-}
-
-.st-key-cl_login_apple button::before {
-    background-image: url("__APPLE__") !important;
-}
-
-.st-key-cl_login_email button::before {
-    background-image: url("__EMAIL__") !important;
-}
-
-.st-key-cl_login_kakao button:hover::before,
-.st-key-cl_login_google button:hover::before,
-.st-key-cl_login_apple button:hover::before,
-.st-key-cl_login_email button:hover::before {
-    filter: brightness(0) invert(1);
-}
 
 /* 회원가입 / 계정 찾기 */
-.st-key-cl_footer_signup button,
-.st-key-cl_footer_find button {
 
-    background: transparent !important;
+.st-key-cu_footer_signup button,
+.st-key-cu_footer_find button {
     border: none !important;
-    border-radius: 0 !important;
+    background: transparent !important;
 
     box-shadow: none !important;
-    min-height: 34px !important;
-    padding: 0 !important;
 }
 
-.st-key-cl_footer_signup button:hover,
-.st-key-cl_footer_find button:hover {
-    background: transparent !important;
-    border: none !important;
-}
-
-.st-key-cl_footer_signup button p {
+.st-key-cu_footer_signup button p {
     color: #E92825 !important;
     -webkit-text-fill-color: #E92825 !important;
 
     text-decoration: underline !important;
-    text-underline-offset: 4px;
-
-    font-size: 15px !important;
-    font-weight: 700 !important;
 }
 
-.st-key-cl_footer_find button p {
+.st-key-cu_footer_find button p {
     color: #777777 !important;
     -webkit-text-fill-color: #777777 !important;
 
     text-decoration: underline !important;
-    text-underline-offset: 4px;
-
-    font-size: 15px !important;
 }
 
-.catchup-login-divider {
-    color: #AAAAAA;
-    text-align: center;
+
+/* 하단 링크 hover */
+
+.st-key-cu_footer_signup button:hover,
+.st-key-cu_footer_find button:hover {
+    background: transparent !important;
+    border: none !important;
 }
+
+.st-key-cu_footer_signup button:hover p,
+.st-key-cu_footer_find button:hover p {
+    color: #E92825 !important;
+    -webkit-text-fill-color: #E92825 !important;
+
+    text-decoration: underline !important;
+}
+
 
 /* 이메일 로그인 제출 */
-.st-key-cl_email_submit button {
-    min-height: 48px !important;
 
+.st-key-cu_login_submit button {
     background: #E92825 !important;
-    border: 1px solid #E92825 !important;
-    border-radius: 9px !important;
+
+    border: none !important;
+    min-height: 47px !important;
 }
 
-.st-key-cl_email_submit button p {
+.st-key-cu_login_submit button p {
     color: #FFFFFF !important;
     -webkit-text-fill-color: #FFFFFF !important;
+}
+
+.st-key-cu_login_submit button:hover {
+    background: #D71920 !important;
+}
+
+
+/* 모바일 */
+
+@media (max-width: 480px) {
+
+    div[data-testid="stDialog"]
+    > div:has(> section[role="dialog"]) {
+        width: calc(100vw - 24px) !important;
+        max-width: calc(100vw - 24px) !important;
+
+        flex-basis:
+            calc(100vw - 24px) !important;
+    }
+
+    .cu-recovery-brand strong {
+        font-size: 28px;
+    }
+
+    .cu-recovery-brand svg {
+        width: 73px;
+        height: 65px;
+    }
+
+    .cu-recovery-title {
+        font-size: 25px;
+    }
+
+    .cu-lock-art svg {
+        width: 140px;
+        height: 140px;
+    }
+
+    div[data-testid="stDialog"]
+    section[role="dialog"]:has(.cu-recovery-marker)
+    [data-testid="stDialogContent"] {
+        padding: 5px 14px 18px !important;
+    }
 }
 
 </style>
 """
 
-
-LOGIN_CSS = (
-    LOGIN_CSS
-    .replace("__KAKAO__", KAKAO_ICON)
-    .replace("__GOOGLE__", GOOGLE_ICON)
-    .replace("__APPLE__", APPLE_ICON)
-    .replace("__EMAIL__", EMAIL_ICON)
+# 6. CSS 아이콘 경로 연결
+STYLE = (
+    STYLE
+    .replace("__KAKAO_ICON__", KAKAO_ICON)
+    .replace("__GOOGLE_ICON__", GOOGLE_ICON)
+    .replace("__APPLE_ICON__", APPLE_ICON)
+    .replace("__EMAIL_ICON__", EMAIL_ICON)
 )
 
-# 4. 로그인 팝업
-@st.dialog(" ", width="small")
-def login_dialog():
+# 7. 세션 상태 초기화
+def init_navbar_state():
 
-    st.html("""
-    <div class="catchup-login-brand">
-        <div class="catchup-login-title">
-            CATCH UP
+    defaults = {
+        "cu_login_view": "select",
+        "cu_recovery_tab": "id",
+        "cu_recovery_method": "email",
+        "catchup_active_nav": "",
+    }
+
+    for key, value in defaults.items():
+
+        if key not in st.session_state:
+            st.session_state[key] = value
+
+# 8. 팝업 화면 전환
+def change_login_view(view):
+
+    st.session_state["cu_login_view"] = view
+
+def open_recovery():
+
+    st.session_state["cu_login_view"] = "find"
+
+    st.session_state["cu_recovery_tab"] = "id"
+
+    st.session_state["cu_recovery_method"] = "email"
+
+
+def change_recovery_tab(tab):
+
+    st.session_state["cu_recovery_tab"] = tab
+
+
+def change_recovery_method(method):
+
+    st.session_state["cu_recovery_method"] = method
+
+# 9. 계정 찾기 상단 로고 및 제목
+def render_recovery_header(tab):
+
+    st.html(f"""
+    <div class="cu-recovery-marker">
+
+        <div class="cu-recovery-brand">
+
+            {CAT_SVG}
+
+            <strong>CATCH UP</strong>
+
         </div>
 
-        <div class="catchup-login-subtitle">
-            가장 쉬운 뉴스 브리핑
-        </div>
     </div>
     """)
 
-    if "login_view" not in st.session_state:
-        st.session_state["login_view"] = "select"
+    if tab == "id":
 
-    if st.session_state["login_view"] == "select":
+        st.html("""
+        <div class="cu-recovery-title">
+            아이디 찾기
+        </div>
 
-        with st.container(key="cl_login_kakao"):
+        <div class="cu-recovery-desc">
+            가입 시 등록한 정보로<br>
+            아이디를 찾을 수 있어요.
+        </div>
+        """)
 
-            if st.button(
-                "카카오로 3초 만에 시작하기",
-                key="cl_btn_kakao",
+    else:
+
+        st.html("""
+        <div class="cu-recovery-title">
+            비밀번호 찾기
+        </div>
+
+        <div class="cu-recovery-desc">
+            가입 시 입력한 이메일로 새로운 비밀번호를<br>
+            설정할 수 있어요.
+        </div>
+        """)
+
+# 10. 아이디 / 비밀번호 찾기 화면
+def render_recovery_screen():
+
+    tab = st.session_state["cu_recovery_tab"]
+
+    # 상단 로고 및 제목
+    render_recovery_header(tab)
+
+    # 아이디 / 비밀번호 탭
+    col_id, col_pw = st.columns(
+        2,
+        gap="small",
+    )
+
+    with col_id:
+
+        with st.container(key="cu_tab_id"):
+
+            st.button(
+                "아이디 찾기",
+                key="cu_tab_id_button",
+
+                type=(
+                    "primary"
+                    if tab == "id"
+                    else "secondary"
+                ),
+
                 use_container_width=True,
-            ):
-                st.info(
-                    "카카오 로그인은 연동 준비 중입니다."
+
+                on_click=change_recovery_tab,
+                args=("id",),
+            )
+
+    with col_pw:
+
+        with st.container(key="cu_tab_password"):
+
+            st.button(
+                "비밀번호 찾기",
+                key="cu_tab_password_button",
+
+                type=(
+                    "primary"
+                    if tab == "password"
+                    else "secondary"
+                ),
+
+                use_container_width=True,
+
+                on_click=change_recovery_tab,
+                args=("password",),
+            )
+
+    # 아이디 찾기
+    if tab == "id":
+
+        method = st.session_state["cu_recovery_method"]
+
+        # 방법 1 : 이메일
+        st.html("""
+        <div class="cu-method-heading">
+
+            <span class="cu-method-pill">
+                방법 1
+            </span>
+
+            <span class="cu-method-description">
+                아이디를 찾을 방법을 선택해주세요.
+            </span>
+
+        </div>
+        """)
+
+        with st.container(key="cu_method_email"):
+
+            st.button(
+                (
+                    "🔴 가입한 이메일로 찾기"
+                    if method == "email"
+                    else "◯ 가입한 이메일로 찾기"
+                ),
+
+                key="cu_method_email_button",
+
+                type=(
+                    "primary"
+                    if method == "email"
+                    else "secondary"
+                ),
+
+                use_container_width=True,
+
+                on_click=change_recovery_method,
+                args=("email",),
+            )
+
+        # 이메일 입력창
+        if method == "email":
+
+            st.text_input(
+                "가입한 이메일",
+
+                key="cu_find_id_email",
+
+                placeholder=(
+                    "이메일 주소를 입력해주세요."
+                ),
+
+                label_visibility="collapsed",
+            )
+
+        # 구분선
+        st.html("""
+        <div class="cu-separator"></div>
+
+        <div class="cu-method-heading">
+
+            <span class="cu-method-pill">
+                방법 2
+            </span>
+
+        </div>
+        """)
+
+        # 방법 2 : 휴대폰
+        with st.container(key="cu_method_phone"):
+
+            st.button(
+                (
+                    "🔴 가입한 휴대폰으로 찾기"
+                    if method == "phone"
+                    else "◯ 가입한 휴대폰으로 찾기"
+                ),
+
+                key="cu_method_phone_button",
+
+                type=(
+                    "primary"
+                    if method == "phone"
+                    else "secondary"
+                ),
+
+                use_container_width=True,
+
+                on_click=change_recovery_method,
+                args=("phone",),
+            )
+
+        # 휴대폰 입력창
+        if method == "phone":
+
+            st.text_input(
+                "가입한 휴대폰 번호",
+
+                key="cu_find_id_phone",
+
+                placeholder="01012345678",
+
+                label_visibility="collapsed",
+            )
+
+        # 아이디 찾기 제출 버튼
+        with st.container(key="cu_recovery_submit"):
+
+            submitted = st.button(
+                "아이디 찾기",
+
+                key="cu_find_id_submit",
+
+                use_container_width=True,
+            )
+
+        if submitted:
+
+            if method == "email":
+
+                email = st.session_state.get(
+                    "cu_find_id_email",
+                    "",
+                ).strip()
+
+                if not re.fullmatch(
+                    r"[^@\s]+@[^@\s]+\.[^@\s]+",
+                    email,
+                ):
+
+                    st.warning(
+                        "올바른 이메일 주소를 입력해 주세요."
+                    )
+
+                else:
+
+                    st.info(
+                        "실제 아이디 조회는 회원 DB 및 "
+                        "본인확인 기능 연결 후 이용할 수 있습니다."
+                    )
+
+            else:
+
+                phone = re.sub(
+                    r"\D",
+                    "",
+                    st.session_state.get(
+                        "cu_find_id_phone",
+                        "",
+                    ),
                 )
 
-        with st.container(key="cl_login_google"):
+                if not re.fullmatch(
+                    r"01[016789]\d{7,8}",
+                    phone,
+                ):
 
-            if st.button(
-                "Google로 로그인",
-                key="cl_btn_google",
-                use_container_width=True,
-            ):
-                st.info(
-                    "Google 로그인은 연동 준비 중입니다."
-                )
+                    st.warning(
+                        "올바른 휴대폰 번호를 입력해 주세요."
+                    )
 
-        with st.container(key="cl_login_apple"):
+                else:
 
-            if st.button(
-                "Apple로 로그인",
-                key="cl_btn_apple",
-                use_container_width=True,
-            ):
-                st.info(
-                    "Apple 로그인은 연동 준비 중입니다."
-                )
+                    st.info(
+                        "실제 계정 조회에는 휴대폰 "
+                        "본인인증 기능 연결이 필요합니다."
+                    )
 
-        with st.container(key="cl_login_email"):
+    # 비밀번호 찾기
+    else:
 
-            if st.button(
-                "이메일로 로그인",
-                key="cl_btn_email",
-                use_container_width=True,
-            ):
-                st.session_state["login_view"] = "email"
-                st.rerun(scope="fragment")
+        # 잠금 편지 그림
+        st.html(f"""
+        <div class="cu-lock-art">
 
-        st.markdown("")
+            {LOCK_SVG}
 
-        (
-            space1,
-            signup_col,
-            divider_col,
-            find_col,
-            space2,
-        ) = st.columns(
-            [0.35, 1.3, 0.18, 1.8, 0.35],
-            gap="small",
-            vertical_alignment="center",
+        </div>
+
+        <div class="cu-field-title">
+            이메일
+        </div>
+        """)
+
+        # 이메일 입력창
+        st.text_input(
+            "비밀번호 찾기 이메일",
+
+            key="cu_find_password_email",
+
+            placeholder=(
+                "가입 시 등록한 이메일 주소를 입력해주세요."
+            ),
+
+            label_visibility="collapsed",
         )
 
-        with signup_col:
+        # 비밀번호 초기화
+        with st.container(key="cu_recovery_submit"):
+
+            submitted = st.button(
+                "비밀번호 초기화",
+
+                key="cu_find_password_submit",
+
+                use_container_width=True,
+            )
+
+        if submitted:
+
+            email = st.session_state.get(
+                "cu_find_password_email",
+                "",
+            ).strip()
+
+            if not re.fullmatch(
+                r"[^@\s]+@[^@\s]+\.[^@\s]+",
+                email,
+            ):
+
+                st.warning(
+                    "올바른 이메일 주소를 입력해 주세요."
+                )
+
+            else:
+
+                st.info(
+                    "비밀번호 재설정 메일 발송 기능은 "
+                    "아직 연동되지 않았습니다."
+                )
+
+    # 로그인 화면으로 돌아가기
+    with st.container(key="cu_recovery_back"):
+
+        st.button(
+            "← 로그인으로 돌아가기",
+
+            key="cu_recovery_back_button",
+
+            use_container_width=True,
+
+            on_click=change_login_view,
+            args=("select",),
+        )
+
+# 11. 로그인 팝업
+@st.dialog(" ", width="small")
+def login_dialog():
+
+    init_navbar_state()
+
+    view = st.session_state["cu_login_view"]
+
+    # 같은 팝업에서 찾기 화면으로 전환
+    if view == "find":
+
+        render_recovery_screen()
+
+        return
+
+    # 로그인 로고
+    st.html("""
+    <div class="cu-login-brand">
+
+        <strong>CATCH UP</strong>
+
+        <p>가장 쉬운 뉴스 브리핑</p>
+
+    </div>
+    """)
+
+    # 로그인 방식 선택
+    if view == "select":
+
+        social_buttons = [
+            (
+                "kakao",
+                "카카오로 3초 만에 시작하기",
+            ),
+            (
+                "google",
+                "Google로 로그인",
+            ),
+            (
+                "apple",
+                "Apple로 로그인",
+            ),
+        ]
+
+        # 카카오 / 구글 / 애플
+        for name, title in social_buttons:
 
             with st.container(
-                key="cl_footer_signup"
+                key=f"cu_social_{name}"
             ):
 
                 if st.button(
-                    "회원가입",
-                    key="cl_signup",
+                    title,
+
+                    key=f"cu_social_{name}_button",
+
                     use_container_width=True,
                 ):
+
+                    st.info(
+                        "소셜 로그인 연동 준비 중입니다."
+                    )
+
+        # 이메일 로그인
+        with st.container(key="cu_social_email"):
+
+            st.button(
+                "이메일로 로그인",
+
+                key="cu_social_email_button",
+
+                use_container_width=True,
+
+                on_click=change_login_view,
+                args=("email",),
+            )
+
+        # 회원가입 / 계정 찾기
+        col1, divider, col2 = st.columns(
+            [1.2, 0.15, 1.8],
+
+            vertical_alignment="center",
+        )
+
+        with col1:
+
+            with st.container(key="cu_footer_signup"):
+
+                if st.button(
+                    "회원가입",
+
+                    key="cu_footer_signup_button",
+
+                    use_container_width=True,
+                ):
+
                     st.switch_page(
                         "pages/5_회원가입.py"
                     )
 
-        with divider_col:
+        with divider:
 
-            st.html(
-                '<div class="catchup-login-divider">|</div>'
-            )
+            st.html("""
+            <div style="
+                text-align:center;
+                color:#BBBBBB;
+            ">
+                |
+            </div>
+            """)
 
-        with find_col:
+        with col2:
 
-            with st.container(
-                key="cl_footer_find"
-            ):
+            with st.container(key="cu_footer_find"):
 
-                if st.button(
+                st.button(
                     "계정/비밀번호 찾기",
-                    key="cl_find",
-                    use_container_width=True,
-                ):
-                    st.info(
-                        "계정/비밀번호 찾기 기능은 준비 중입니다."
-                    )
 
-    else:
+                    key="cu_footer_find_button",
+
+                    use_container_width=True,
+
+                    on_click=open_recovery,
+                )
+
+    # 이메일 로그인
+    elif view == "email":
 
         st.markdown("### 이메일로 로그인")
 
         st.text_input(
             "이메일",
-            key="cl_email_input",
+
+            key="cu_login_email",
+
             placeholder="example@email.com",
         )
 
         st.text_input(
             "비밀번호",
-            key="cl_password_input",
+
+            key="cu_login_password",
+
             type="password",
+
             placeholder="비밀번호를 입력해 주세요.",
         )
 
-        with st.container(key="cl_email_submit"):
+        with st.container(key="cu_login_submit"):
 
             if st.button(
                 "로그인",
-                key="cl_email_submit_btn",
+
+                key="cu_login_submit_button",
+
                 use_container_width=True,
             ):
-                st.warning(
-                    "실제 이메일 로그인 인증은 "
-                    "아직 연결되지 않았습니다."
+
+                st.info(
+                    "이메일 로그인 인증은 "
+                    "아직 연동되지 않았습니다."
                 )
 
-        if st.button(
+        st.button(
             "← 다른 로그인 방식",
-            key="cl_back",
+
+            key="cu_login_back_button",
+
             use_container_width=True,
-        ):
-            st.session_state["login_view"] = "select"
-            st.rerun(scope="fragment")
 
+            on_click=change_login_view,
+            args=("select",),
+        )
 
-# 5. 상단 메뉴 클릭 함수
-def set_nav_active(menu_name):
-    """
-    사용자가 마지막으로 클릭한 메뉴 저장.
-    """
-
-    st.session_state["catchup_active_nav"] = menu_name
-
-
+# 12. 상단 메뉴 이동
 def render_nav_button(
     label,
     menu_name,
@@ -711,14 +1836,8 @@ def render_nav_button(
     container_key,
     button_key,
 ):
-    """
-    메뉴를 클릭하면 선택 상태를 저장하고
-    지정한 페이지로 이동한다.
 
-    선택한 메뉴는 primary 스타일로 표시한다.
-    """
-
-    is_active = (
+    active = (
         st.session_state.get("catchup_active_nav")
         == menu_name
     )
@@ -727,86 +1846,96 @@ def render_nav_button(
 
         if st.button(
             label,
+
             key=button_key,
-            type="primary" if is_active else "secondary",
+
+            type=(
+                "primary"
+                if active
+                else "secondary"
+            ),
+
             use_container_width=True,
         ):
 
-            set_nav_active(menu_name)
+            st.session_state[
+                "catchup_active_nav"
+            ] = menu_name
 
             st.switch_page(destination)
 
-
-# 6. 공통 상단바
+# 13. 공통 상단바
 def render_navbar(
     show_login=True,
     login_callback=None,
 ):
 
-    st.html(NAV_CSS)
-    st.html(LOGIN_CSS)
+    init_navbar_state()
 
-    if "catchup_active_nav" not in st.session_state:
-        st.session_state["catchup_active_nav"] = ""
+    # 전체 CSS 적용
+    st.html(STYLE)
 
-    with st.container(key="catchup_unified_nav"):
+    # 네비게이션 구성
+    with st.container(key="cu_nav"):
 
         (
             logo_col,
-            divider1_col,
             intro_col,
-            divider2_col,
             policy_col,
-            divider3_col,
             faq_col,
             spacer_col,
             moon_col,
             login_col,
         ) = st.columns(
-            [2.8, 0.15, 2.0, 0.15, 2.1, 0.15, 1.5, 1.9, 0.4, 1.1],
+            [
+                2.15,
+                1.8,
+                1.85,
+                1.4,
+                1.3,
+                0.42,
+                1.1,
+            ],
+
             gap="small",
+
             vertical_alignment="center",
         )
 
         # CATCH UP 로고
         with logo_col:
 
-            with st.container(
-                key="catchup_nav_logo"
-            ):
+            with st.container(key="cu_logo"):
 
                 if st.button(
                     "CATCH UP",
-                    key="catchup_nav_home",
+
+                    key="cu_logo_button",
+
                     use_container_width=True,
                 ):
 
-                    set_nav_active("")
+                    st.session_state[
+                        "catchup_active_nav"
+                    ] = ""
+
                     st.switch_page("app.py")
-
-        # 첫 번째 구분선
-        with divider1_col:
-
-            st.html(
-                '<div class="catchup-nav-divider">|</div>'
-            )
 
         # 케찹레터 소개
         with intro_col:
 
             render_nav_button(
                 label="케찹레터 소개",
+
                 menu_name="intro",
-                destination="pages/7_소개글페이지.py",
-                container_key="catchup_nav_intro",
-                button_key="catchup_intro_btn",
-            )
 
-        # 두 번째 구분선
-        with divider2_col:
+                destination=(
+                    "pages/7_소개글페이지.py"
+                ),
 
-            st.html(
-                '<div class="catchup-nav-divider">|</div>'
+                container_key="cu_intro",
+
+                button_key="cu_intro_button",
             )
 
         # 맞춤정책 안내
@@ -814,55 +1943,65 @@ def render_navbar(
 
             render_nav_button(
                 label="맞춤정책 안내",
+
                 menu_name="policy",
-                destination="pages/2_맞춤정책추천.py",
-                container_key="catchup_nav_policy",
-                button_key="catchup_policy_btn",
+
+                destination=(
+                    "pages/2_맞춤정책추천.py"
+                ),
+
+                container_key="cu_policy",
+
+                button_key="cu_policy_button",
             )
 
-        # 세 번째 구분선
-        with divider3_col:
-
-            st.html(
-                '<div class="catchup-nav-divider">|</div>'
-            )
-
-        # Q&A(챗봇)
+        # Q&A 챗봇
         with faq_col:
 
             render_nav_button(
                 label="Q&A(챗봇)",
+
                 menu_name="faq",
+
                 destination="app.py",
-                container_key="catchup_nav_faq",
-                button_key="catchup_faq_btn",
+
+                container_key="cu_faq",
+
+                button_key="cu_faq_button",
             )
 
-        # 달 표시
+        # 달 아이콘
         with moon_col:
 
-            st.html(
-                '<div class="catchup-nav-moon">☾</div>'
-            )
+            st.html("""
+            <div class="cu-moon">
+                ☾
+            </div>
+            """)
 
         # 로그인
         with login_col:
 
             if show_login:
 
-                with st.container(
-                    key="catchup_unified_login"
-                ):
+                with st.container(key="cu_nav_login"):
 
                     if st.button(
                         "로그인",
-                        key="catchup_unified_login_button",
+
+                        key="cu_nav_login_button",
+
                         use_container_width=True,
                     ):
 
-                        st.session_state["login_view"] = "select"
+                        st.session_state[
+                            "cu_login_view"
+                        ] = "select"
 
                         if login_callback is not None:
+
                             login_callback()
+
                         else:
+
                             login_dialog()

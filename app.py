@@ -10,7 +10,7 @@ from src.navbar import render_navbar
 
 # 1. 페이지 기본 설정
 st.set_page_config(
-    page_title="CATCH UP | 청년정책 뉴스레터",
+    page_title="CATCH-UP | 청년정책 뉴스레터",
     page_icon="💌",
     layout="wide",
     initial_sidebar_state="collapsed",
