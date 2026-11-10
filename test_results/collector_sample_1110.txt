@@ -1,0 +1,64 @@
+
+===== 이하영 + '자격증' =====
+{
+  "agent": "collector",
+  "status": "success",
+  "data": [
+    {
+      "policy_id": "eunpyeong_sample_001",
+      "title": "은평구 청년 자격증 응시료 지원",
+      "source": "은평구청",
+      "source_url": "(실제 은평구청 공고 링크로 교체)",
+      "category": [
+        "일자리"
+      ],
+      "keywords": [
+        "자격증",
+        "응시료"
+      ],
+      "region": [
+        "서울특별시 은평구"
+      ],
+      "age_min": null,
+      "age_max": null,
+      "marital": "무관",
+      "employment": [
+        "미취업"
+      ],
+      "income": {
+        "text": "",
+        "type": "무관",
+        "value": null
+      },
+      "apply_type": "기간",
+      "apply_start": null,
+      "apply_end": null,
+      "raw_text": "(실제 은평구청 공고 본문을 그대로 붙여 넣기) 은평구에 거주하는 미취업 청년의 자격증 시험 응시료를 지원합니다.",
+      "missing_fields": [
+        "age_max",
+        "age_min",
+        "apply_end",
+        "apply_start"
+      ],
+      "summary": null,
+      "collected_at": "2026-11-10"
+    }
+  ],
+  "checked_sources": [
+    "온통청년",
+    "은평구청"
+  ],
+  "message": "온통청년에서 관련 정책을 찾을 수 없었으나, 은평구청에서 '은평구 청년 자격증 응시료 지원' 정책을 발견했습니다. 미취업 청년의 자격증 시험 응시료를 지원하는 내용으로, 자세한 사항은 은평구청 공고를 확인하시기 바랍니다."
+}
+
+===== 이하영 + '이력서 사진' =====
+{
+  "agent": "collector",
+  "status": "insufficient_results",
+  "data": [],
+  "checked_sources": [
+    "온통청년",
+    "은평구청"
+  ],
+  "message": "온통청년과 은평구청에서 '이력서 사진' 관련 정책을 찾을 수 없었습니다. 더 많은 정보를 원하시면 은평구청에 문의하시기 바랍니다."
+}
