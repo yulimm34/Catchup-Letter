@@ -14,7 +14,7 @@
   - 추가 탐색 최대 2회, 전체 반복 최대 6회
 
 실행 (프로젝트 최상위 폴더에서):
-  python -m src.agents_gayeong.collector_agent
+  python -X utf8 -m src.agents_gayeong.collector_agent
 """
 
 import json
@@ -23,15 +23,16 @@ import os
 from dotenv import load_dotenv
 from openai import OpenAI
 
-from src.agents_gayeong import sample_sources
+from src.agents_gayeong import eunpyeong_source, sample_sources, youth_source
 
 load_dotenv()
 
-# 유림님 코드(policy_summarizer.py)와 같은 모델명으로 맞추세요.
-MODEL = os.getenv("OPENAI_MODEL", "gpt-4.1-mini")
+# 유림님 프로젝트와 같은 모델 (.env 의 OPENAI_MODEL 값이 우선)
+MODEL = os.getenv("OPENAI_MODEL", "gpt-4o-mini")
 
-# True: 샘플 데이터로 판단 흐름만 시험 / False: 실제 도구 사용
-USE_SAMPLES = True
+# True: 샘플 데이터 사용 / False: 실제 도구 사용
+USE_SAMPLE_YOUTH = False      # 온통청년: 실제 캐시 사용
+USE_SAMPLE_EUNPYEONG = False  # 은평구청: 실제 페이지 실시간 수집
 
 MAX_ROUNDS = 6         # LLM ↔ 도구 왕복 최대 횟수
 MAX_EXTRA_SEARCH = 2   # 구청 추가 탐색 최대 횟수
@@ -52,6 +53,7 @@ SYSTEM_PROMPT = """너는 청년정책 수집 에이전트다. 사용자 키워�
 - 도구 결과에 없는 정책을 절대 만들어내지 않는다.
 - policy_ids 에는 도구 결과에 나온 policy_id 만 넣는다.
 - 자격 충족 여부를 확정하지 않는다. 그 판단은 다음 단계(매칭)가 한다.
+- apply_type 이 "마감"인 정책도 키워드와 관련 있으면 고르되, message 에 마감되었다는 사실을 반드시 알린다.
 
 모든 검색이 끝나면 아래 JSON 만 출력한다. 다른 문장이나 ``` 표시는 쓰지 않는다.
 {"status": "success" 또는 "insufficient_results",
@@ -98,17 +100,15 @@ TOOLS = [
 # ---------------------------------------------------------------
 
 def search_youth_policies(keyword, region):
-    if USE_SAMPLES:
+    if USE_SAMPLE_YOUTH:
         return sample_sources.search_samples(sample_sources.YOUTH_SAMPLES, keyword)
-    # TODO: src/youth_api.py 의 검색 함수를 불러 공통 형식으로 변환해 반환
-    raise NotImplementedError("youth_api.py 연결 전입니다. USE_SAMPLES = True 로 실행하세요.")
+    return youth_source.search(keyword, region)
 
 
 def search_eunpyeong_policies(keyword):
-    if USE_SAMPLES:
+    if USE_SAMPLE_EUNPYEONG:
         return sample_sources.search_samples(sample_sources.EUNPYEONG_SAMPLES, keyword)
-    # TODO: 은평구청 수집 도구(eunpyeong_source.py) 연결
-    raise NotImplementedError("은평구청 수집 도구 연결 전입니다. USE_SAMPLES = True 로 실행하세요.")
+    return eunpyeong_source.search(keyword)
 
 
 def clean_policy(policy):
@@ -122,16 +122,25 @@ def clean_policy(policy):
     return policy
 
 
+def region_view(region):
+    """전국 정책은 지역 코드가 수백 개라 LLM 에게는 개수만 보여 준다."""
+    if len(region) > 5:
+        return f"{len(region)}개 지역 (광역·전국 단위 가능)"
+    return region
+
+
 def brief(policy):
     """LLM 에게 보여 줄 요약본 (토큰 절약용, 원문은 앞부분만)."""
     return {
         "policy_id": policy["policy_id"],
         "title": policy["title"],
         "source": policy["source"],
-        "region": policy["region"],
+        "region": region_view(policy.get("region") or []),
         "age_min": policy.get("age_min"),
         "age_max": policy.get("age_max"),
         "keywords": policy.get("keywords"),
+        "apply_type": policy.get("apply_type"),
+        "apply_period_text": policy.get("apply_period_text"),
         "missing_fields": policy.get("missing_fields"),
         "raw_text_head": (policy.get("raw_text") or "")[:500],
     }
