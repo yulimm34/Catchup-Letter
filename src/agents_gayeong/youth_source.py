@@ -6,15 +6,18 @@
    (처음 한 번, 또는 데이터를 새로 받고 싶을 때만 실행)
 2) search(keyword, region): 캐시에서 키워드·지역으로 찾아 공통 형식으로 반환
 
-캐시 만들기 (프로젝트 최상위 폴더에서):
-  python -X utf8 -m src.agents_gayeong.youth_source
+캐시 만들기·확인 (프로젝트 최상위 폴더에서):
+  python -X utf8 -m src.agents_gayeong.youth_source            # 캐시가 없을 때만 새로 받음
+  python -X utf8 -m src.agents_gayeong.youth_source --rebuild  # 강제로 다시 받기
 """
 
 import json
 import os
+import re
 import time
 from datetime import date
 
+from src.agents_gayeong import region_names
 from src.youth_api import fetch_policies
 
 CACHE_PATH = os.path.join("data", "youth_cache_gayeong.json")
@@ -22,11 +25,6 @@ PAGE_SIZE = 100      # API 가 100을 거부하면 20 으로 낮추세요.
 MAX_PAGES = 100
 MAX_RESULTS = 10     # 에이전트에게 넘길 최대 건수
 REQUEST_DELAY = 1.0  # 페이지 사이 쉬는 시간(초). 403 이 나면 늘리세요.
-
-# 지역명 → 5자리 시군구 코드. data/official_region_codes.csv 로 확인 후 필요한 지역을 추가하세요.
-REGION_CODES = {
-    "서울특별시 은평구": "11380",
-}
 
 
 # ---------------------------------------------------------------
@@ -78,23 +76,20 @@ def split_list(value):
     return [part.strip() for part in str(value).split(",") if part.strip()]
 
 
-def find_region_code(region):
-    """'서울특별시 은평구', '은평구' 처럼 표기가 달라도 코드를 찾는다."""
-    if not region:
+def policy_regions(policy):
+    """온통청년 지역 코드 → 정식 지역명 목록. 코드표를 못 읽으면 None."""
+    codes = split_list(policy.get("region"))
+    if not codes or not region_names.available():
         return None
-    last_word = region.split()[-1]
-    for name, code in REGION_CODES.items():
-        if region in name or name.endswith(last_word):
-            return code
-    return None
+    return region_names.codes_to_names(codes)
 
 
 def region_match(policy, region):
-    code = find_region_code(region)
-    codes = split_list(policy.get("region"))
-    if code is None or not codes:
-        return True          # 판단할 수 없으면 버리지 않고 남김 (에이전트·매칭이 판단)
-    return code in codes
+    names = policy_regions(policy)
+    if not names:
+        return True          # 판단할 수 없으면 버리지 않고 남김 (매칭 에이전트가 판단)
+    user = region_names.normalize_name(region) if region_names.available() else region
+    return region_names.region_overlaps(user, names)
 
 
 def keyword_match(policy, keyword):
@@ -103,21 +98,41 @@ def keyword_match(policy, keyword):
 
 
 def search(keyword, region):
-    found = [
-        policy for policy in load_cache()
-        if keyword_match(policy, keyword) and region_match(policy, region)
-    ]
+    found = [policy for policy in load_cache() if keyword_match(policy, keyword)]
+    found = [policy for policy in found if region_match(policy, region)]
     # 정책명에 키워드가 들어간 것을 앞으로
     found.sort(key=lambda policy: keyword not in (policy.get("policy_name") or ""))
     return [to_common(policy) for policy in found[:MAX_RESULTS]]
 
 
 # ---------------------------------------------------------------
-# 유림님 형식 → 공통 형식 변환
+# 유림님 형식 → 공통 형식 변환 (최종 컬럼 정리는 schema.finalize 가 한다)
 # ---------------------------------------------------------------
+
+PERIOD_PATTERN = re.compile(r"^\s*(\d{8})\s*~\s*(\d{8})\s*$")
+
+
+def parse_period(text):
+    """'20261106 ~ 20261130' 형태일 때만 날짜로 나눈다. 그 외 형태는 추측하지 않는다."""
+    match = PERIOD_PATTERN.match(text or "")
+    if not match:
+        return None, None
+    as_date = lambda v: f"{v[:4]}-{v[4:6]}-{v[6:]}"
+    return as_date(match.group(1)), as_date(match.group(2))
+
+
+def first_text(raw, *keys):
+    for key in keys:
+        value = raw.get(key)
+        if value and str(value).strip():
+            return str(value).strip()
+    return ""
+
 
 def to_common(policy):
     raw = policy.get("raw_data") or {}
+    period_text = policy.get("application_period_text") or ""
+    apply_start, apply_end = parse_period(period_text)
 
     raw_text = "\n".join(
         str(part) for part in [
@@ -125,51 +140,55 @@ def to_common(policy):
             raw.get("plcyExplnCn"),
             policy.get("support_content"),
             policy.get("eligibility_text"),
-            policy.get("application_period_text"),
+            period_text,
         ] if part
     )
 
-    common = {
+    apply_method = first_text(raw, "plcyAplyMthdCn", "aplyMthdCn")
+    if period_text:
+        apply_method = f"신청기간: {period_text}" + (f"\n{apply_method}" if apply_method else "")
+
+    return {
         "policy_id": policy["policy_id"],
         "title": policy.get("policy_name"),
         "source": "온통청년",
         "source_url": policy.get("source_url"),
         "category": [policy["category"]] if policy.get("category") else [],
         "keywords": split_list(raw.get("plcyKywdNm")),
-        "region": split_list(policy.get("region")),   # TODO: 코드 → 지역명 변환 (region_mapping.py)
+        "region": policy_regions(policy),
         "age_min": policy.get("min_age"),
         "age_max": policy.get("max_age"),
-        "marital": None,
-        "employment": [],
-        "income": {"text": None, "type": None, "value": None},
-        "apply_type": None,
-        "apply_start": policy.get("application_start"),
-        "apply_end": policy.get("application_end"),
-        "apply_period_text": policy.get("application_period_text"),
+        "marital": None,          # API 코드 의미 확인 전까지 비움 (missing 기록)
+        "employment": None,       # API 코드 의미 확인 전까지 비움 (missing 기록)
+        "income": {"text": "", "type": None, "value": None},
+        "apply_type": "기간" if apply_end else None,
+        "apply_start": apply_start,
+        "apply_end": apply_end,
         "details": {
             "상세내용": policy.get("support_content") or "",
-            "신청방법": "",
-            "제출서류": "",
-            "유의사항": policy.get("eligibility_text") or "",
-            "문의처": "",
+            "신청방법": apply_method,
+            "제출서류": first_text(raw, "sbmsnDcmntCn"),
+            "유의사항": "\n".join(t for t in [policy.get("eligibility_text"), first_text(raw, "etcMttrCn")] if t),
+            "문의처": first_text(raw, "sprvsnInstCdNm", "operInstCdNm"),
         },
         "raw_text": raw_text,
+        "missing_fields": [field for field, key in (("age_min", "min_age"), ("age_max", "max_age"))
+                           if policy.get(key) is None],
         "summary": None,
         "collected_at": date.today().isoformat(),
     }
 
-    common["missing_fields"] = [
-        field for field in ["age_min", "age_max", "marital", "apply_type", "apply_start", "apply_end"]
-        if common.get(field) is None
-    ] + ["income"]
-    return common
-
 
 if __name__ == "__main__":
-    total = build_cache()
-    print(f"\n캐시 저장 완료: {total}건 → {CACHE_PATH}")
+    import sys
+    # 캐시가 없거나 --rebuild 를 붙였을 때만 API 에서 다시 받는다 (요청 제한 방지)
+    if "--rebuild" in sys.argv or not os.path.exists(CACHE_PATH):
+        total = build_cache()
+        print(f"\n캐시 저장 완료: {total}건 → {CACHE_PATH}")
+    else:
+        print(f"기존 캐시 사용: {len(load_cache())}건 ({CACHE_PATH}) · 새로 받으려면 --rebuild")
 
     results = search("자격증", "서울특별시 은평구")
-    print(f"\n[확인] '자격증' + 은평구 검색 결과: {len(results)}건")
+    print(f"\n[확인] '자격증' + 서울특별시 은평구 검색 결과: {len(results)}건")
     for policy in results:
-        print(f" - {policy['policy_id']} | {policy['title']}")
+        print(f" - {policy['policy_id']} | {policy['title']} | 지역: {policy['region']}")

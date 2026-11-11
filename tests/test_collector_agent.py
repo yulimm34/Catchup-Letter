@@ -1,0 +1,177 @@
+"""수집+정제 에이전트 테스트 (담당: 이가영)
+
+OpenAI 를 실제로 부르지 않고 가짜 응답으로 판단 흐름·안전장치·출력 형식을 검사한다.
+(유림님 tests/test_policy_summarizer.py 와 같은 방식)
+
+실행 (프로젝트 최상위 폴더에서):
+  python -X utf8 -m unittest tests.test_collector_agent -v
+"""
+
+import json
+import os
+import tempfile
+import unittest
+from types import SimpleNamespace as NS
+
+from src.agents_gayeong import collector_agent, region_names, schema
+
+
+def call(name, args, call_id):
+    return NS(type="function_call", name=name, arguments=json.dumps(args, ensure_ascii=False), call_id=call_id)
+
+
+class FakeResponses:
+    """정해 둔 순서대로 LLM 응답을 돌려주는 가짜 클라이언트."""
+
+    def __init__(self, steps):
+        self.steps, self.calls = list(steps), []
+
+    def create(self, **kwargs):
+        self.calls.append(kwargs)
+        step = self.steps.pop(0)
+        if isinstance(step, Exception):
+            raise step
+        if isinstance(step, dict):
+            return NS(id=f"r{len(self.calls)}", output=[], output_text=json.dumps(step, ensure_ascii=False))
+        return NS(id=f"r{len(self.calls)}", output=step, output_text="")
+
+
+def fake_client(steps):
+    return NS(responses=FakeResponses(steps))
+
+
+PROFILE = {"region": "서울특별시 은평구", "age": 28, "marital": "미혼", "employment": "미취업", "income": 0}
+
+
+class CollectorFlowTest(unittest.TestCase):
+    def setUp(self):
+        collector_agent.USE_SAMPLE_YOUTH = True
+        collector_agent.USE_SAMPLE_EUNPYEONG = True
+
+    def test_extra_search_and_output_format(self):
+        client = fake_client([
+            [call("search_youth_policies", {"keyword": "자격증", "region": "서울특별시 은평구"}, "c1")],
+            [call("search_eunpyeong_policies", {"keyword": "자격증"}, "c2")],
+            {"status": "success", "policy_ids": ["eunpyeong_sample_001"], "message": "은평구청에서 찾음"},
+        ])
+        progress = []
+        result = collector_agent.collect("자격증", PROFILE, client=client, on_progress=progress.append)
+
+        self.assertEqual(result["status"], "success")
+        self.assertEqual(set(result), {"agent", "status", "data", "message", "searched_sources"})
+        self.assertEqual(result["searched_sources"], ["온통청년", "은평구청"])
+        self.assertEqual(result["data"]["not_found_sources"], ["온통청년"])
+        policy = result["data"]["policies"][0]
+        self.assertEqual(list(policy), schema.SCHEMA_KEYS)          # 합의한 20개 컬럼 그대로
+        stages = [p["stage"] for p in progress]
+        self.assertEqual(stages[0], "start")
+        self.assertIn("searching_local", stages)
+        self.assertEqual(stages[-1], "done")
+
+    def test_invented_policy_is_blocked(self):
+        client = fake_client([
+            [call("search_youth_policies", {"keyword": "자격증", "region": "서울특별시 은평구"}, "c1")],
+            {"status": "success", "policy_ids": ["지어낸_정책"], "message": "찾음"},
+        ])
+        result = collector_agent.collect("자격증", PROFILE, client=client)
+        self.assertEqual(result["data"]["policies"], [])
+        self.assertEqual(result["status"], "insufficient_results")
+
+    def test_extra_search_limit(self):
+        steps = [[call("search_eunpyeong_policies", {"keyword": "자격증"}, f"c{i}")] for i in range(3)]
+        steps.append({"status": "insufficient_results", "policy_ids": [], "message": "없음"})
+        client = fake_client(steps)
+        collector_agent.collect("자격증", PROFILE, client=client)
+        third_output = json.loads(client.responses.calls[3]["input"][0]["output"])
+        self.assertIn("error", third_output)                        # 3번째 구청 탐색은 거절
+
+    def test_failure_returns_failed(self):
+        client = fake_client([RuntimeError("API 오류")])
+        progress = []
+        result = collector_agent.collect("자격증", PROFILE, client=client, on_progress=progress.append)
+        self.assertEqual(result["status"], "failed")
+        self.assertEqual(progress[-1]["stage"], "failed")
+
+    def test_progress_error_does_not_stop_agent(self):
+        def broken(_):
+            raise ValueError("화면 오류")
+        client = fake_client([{"status": "insufficient_results", "policy_ids": [], "message": "없음"}])
+        result = collector_agent.collect("이력서 사진", PROFILE, client=client, on_progress=broken)
+        self.assertEqual(result["status"], "insufficient_results")
+
+
+class SchemaTest(unittest.TestCase):
+    def base(self, **extra):
+        policy = {"policy_id": "TEST-1", "title": "t", "source": "온통청년", "source_url": "u",
+                  "raw_text": "r", "details": {}, "income": {}}
+        policy.update(extra)
+        return policy
+
+    def test_category_mapping(self):
+        self.assertEqual(schema.to_categories(["청년 일자리 지원"]), ["일자리"])
+        self.assertEqual(schema.to_categories(["복지문화"]), ["금융·복지·문화"])
+        self.assertEqual(schema.to_categories(["참여권리"]), ["참여·기타"])
+
+    def test_past_end_date_becomes_closed(self):
+        os.environ["TEST_BASE_DATE"] = "2026-11-11"
+        try:
+            final = schema.finalize(self.base(apply_type="기간", apply_start="2026-10-01", apply_end="2026-10-31"))
+            self.assertEqual(final["apply_type"], "마감")
+        finally:
+            del os.environ["TEST_BASE_DATE"]
+
+    def test_missing_and_allowed_values(self):
+        final = schema.finalize(self.base(employment=["미취업자 및 사업등록사실이 없는 자"], marital="비혼"))
+        self.assertIsNone(final["employment"])                      # 허용 값이 아니면 비우고
+        self.assertIsNone(final["marital"])
+        for field in ("employment", "marital", "region", "apply_type", "details.문의처"):
+            self.assertIn(field, final["missing_fields"])           # 누락으로 기록
+
+
+class RegionNamesTest(unittest.TestCase):
+    """실제 법정동 파일 대신 작은 표로 규칙만 검사한다."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory()
+        rows = ["법정동코드\t법정동명\t폐지여부",
+                "1100000000\t서울특별시\t존재", "1138000000\t서울특별시 은평구\t존재",
+                "1114000000\t서울특별시 중구\t존재", "2611000000\t부산광역시 중구\t존재",
+                "4100000000\t경기도\t존재", "4128000000\t경기도 고양시\t존재",
+                "4128100000\t경기도 고양시 덕양구\t존재", "4128500000\t경기도 고양시 일산동구\t존재",
+                "1138010100\t서울특별시 은평구 수색동\t존재"]
+        path = os.path.join(cls.tmp.name, "국토교통부_전국 법정동_test.csv")
+        with open(path, "w", encoding="utf-8") as file:
+            file.write("\n".join(rows))
+        cls.old_dir = region_names.DATA_DIR
+        region_names.DATA_DIR = cls.tmp.name
+        region_names.load_table.cache_clear()
+        region_names._structure.cache_clear()
+
+    @classmethod
+    def tearDownClass(cls):
+        region_names.DATA_DIR = cls.old_dir
+        region_names.load_table.cache_clear()
+        region_names._structure.cache_clear()
+        cls.tmp.cleanup()
+
+    def test_codes_to_names(self):
+        self.assertEqual(region_names.codes_to_names(["11380"]), ["서울특별시 은평구"])
+        self.assertEqual(region_names.codes_to_names(["11380", "11140"]), ["서울특별시"])     # 서울 전체
+        self.assertEqual(region_names.codes_to_names(["41281", "41285"]), ["경기도"])         # 고양시 하위 구 전체 = 경기 전체
+        self.assertEqual(region_names.codes_to_names(["11380", "11140", "26110", "41280"]), ["전국"])
+
+    def test_normalize_name(self):
+        self.assertEqual(region_names.normalize_name("은평구"), "서울특별시 은평구")
+        self.assertEqual(region_names.normalize_name("서울 은평구"), "서울특별시 은평구")
+        self.assertIsNone(region_names.normalize_name("중구"))                                  # 서울·부산 둘 다 있어 애매
+        self.assertEqual(region_names.normalize_name("중구", hint_sido="부산광역시"), "부산광역시 중구")
+
+    def test_region_overlaps(self):
+        self.assertTrue(region_names.region_overlaps("서울특별시 은평구", ["서울특별시"]))
+        self.assertTrue(region_names.region_overlaps("경기도 고양시 덕양구", ["경기도 고양시"]))
+        self.assertFalse(region_names.region_overlaps("서울특별시 은평구", ["경기도 고양시"]))
+
+
+if __name__ == "__main__":
+    unittest.main()

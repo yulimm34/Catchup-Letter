@@ -12,6 +12,15 @@
   - 실제 데이터는 도구가 가져온 것만 반환 (LLM은 policy_id 만 고름)
   - policy_id 기준 중복 제거, 필수 필드 누락 기록
   - 추가 탐색 최대 2회, 전체 반복 최대 6회
+  - 최종 출력은 합의한 20개 컬럼 형식 (schema.finalize)
+
+응답 형식 (데이터 형식 합의안)
+  {"agent": "collector", "status": ..., "data": {"policies": [...], "not_found_sources": [...]},
+   "message": ..., "searched_sources": [...]}
+
+진행 상태 알림
+  collect(..., on_progress=함수) 로 넘기면 단계마다 {"stage": ..., "message": ...} 를 보낸다.
+  화면(웹서비스·테스트 화면)은 이 message 를 그대로 보여 주면 된다.
 
 실행 (프로젝트 최상위 폴더에서):
   python -X utf8 -m src.agents_gayeong.collector_agent
@@ -23,7 +32,7 @@ import os
 from dotenv import load_dotenv
 from openai import OpenAI
 
-from src.agents_gayeong import eunpyeong_source, sample_sources, youth_source
+from src.agents_gayeong import eunpyeong_source, sample_sources, schema, youth_source
 
 load_dotenv()
 
@@ -147,15 +156,23 @@ def brief(policy):
 
 
 def run_tool(name, args, store, state):
+    report = state.get("report", lambda stage, message: None)
     if name == "search_youth_policies":
+        report("searching_youth", f"온통청년에서 '{args['keyword']}' 관련 정책을 찾는 중입니다.")
         results = search_youth_policies(args["keyword"], args["region"])
         state["checked_sources"].add("온통청년")
+        if results:
+            report("searched_youth", f"온통청년에서 {len(results)}건을 확인했습니다. 관련 있는 정책인지 살펴보는 중입니다.")
+        else:
+            report("searched_youth", "온통청년에서 일치하는 정책을 찾지 못했습니다.")
     elif name == "search_eunpyeong_policies":
         if state["extra_searches"] >= MAX_EXTRA_SEARCH:
             return {"error": "추가 탐색 한도를 넘었습니다. 지금까지의 결과로 결론을 내세요."}
         state["extra_searches"] += 1
+        report("searching_local", "거주 지역 구청(은평구청) 공고를 확인하는 중입니다.")
         results = search_eunpyeong_policies(args["keyword"])
         state["checked_sources"].add("은평구청")
+        report("searched_local", f"은평구청에서 {len(results)}건을 확인했습니다.")
     else:
         return {"error": f"알 수 없는 도구: {name}"}
 
@@ -179,29 +196,45 @@ def parse_json(text):
     return json.loads(text)
 
 
-def collect(keyword, profile, client=None):
+def collect(keyword, profile, client=None, on_progress=None):
     """오케스트레이터가 부르는 입구 함수.
 
-    반환: {"agent", "status", "data", "checked_sources", "message"}
+    on_progress: 진행 상태를 받을 함수 (선택). {"stage": 단계, "message": 화면 문구} 를 받는다.
+    반환: {"agent", "status", "data": {"policies", "not_found_sources"}, "message", "searched_sources"}
     status: success / insufficient_results / failed
     """
     client = client or OpenAI()
     store = {}
-    state = {"extra_searches": 0, "checked_sources": set()}
 
-    def envelope(status, data, message):
+    def report(stage, message):
+        if on_progress:
+            try:
+                on_progress({"stage": stage, "message": message})
+            except Exception:
+                pass  # 화면 쪽 오류가 에이전트를 멈추지 않도록
+
+    state = {"extra_searches": 0, "checked_sources": set(), "report": report}
+
+    def envelope(status, policies, message):
+        searched = sorted(state["checked_sources"])
+        found_in = {policy["source"] for policy in policies}
         return {
             "agent": "collector",
             "status": status,
-            "data": data,
-            "checked_sources": sorted(state["checked_sources"]),
+            "data": {
+                "policies": policies,
+                "not_found_sources": [source for source in searched if source not in found_in],
+            },
             "message": message,
+            "searched_sources": searched,
         }
 
     try:
+        report("start", "에이전트가 어떤 출처부터 확인할지 판단하는 중입니다.")
         user_input = json.dumps({"keyword": keyword, "profile": profile}, ensure_ascii=False)
         response = client.responses.create(
-            model=MODEL, instructions=SYSTEM_PROMPT, input=user_input, tools=TOOLS
+            model=MODEL, instructions=SYSTEM_PROMPT, input=user_input, tools=TOOLS,
+            temperature=0,
         )
 
         for _ in range(MAX_ROUNDS):
@@ -222,19 +255,27 @@ def collect(keyword, profile, client=None):
                 previous_response_id=response.id,
                 input=outputs,
                 tools=TOOLS,
+                temperature=0,
             )
         else:
+            report("failed", "확인 과정이 길어져 중단했습니다.")
             return envelope("failed", [], "도구 호출 반복 한도를 넘었습니다.")
 
+        report("deciding", "찾은 정책을 검토해 결과를 정리하는 중입니다.")
         decision = parse_json(response.output_text)
         # LLM 이 고른 id 중 도구가 실제로 가져온 정책만 반환 (지어낸 정책 차단)
-        selected = [store[pid] for pid in decision.get("policy_ids", []) if pid in store]
+        selected = [schema.finalize(store[pid]) for pid in decision.get("policy_ids", []) if pid in store]
         status = decision.get("status", "insufficient_results")
         if status == "success" and not selected:
             status = "insufficient_results"
+        if status == "success":
+            report("done", f"완료: 관련 정책 {len(selected)}건을 찾았습니다.")
+        else:
+            report("done", "완료: 확인한 출처에서 관련 정책을 찾지 못했습니다.")
         return envelope(status, selected, decision.get("message", ""))
 
     except Exception as error:  # 오케스트레이터가 다음 행동을 고를 수 있게 failed 로 반환
+        report("failed", "처리 중 문제가 생겨 결과를 가져오지 못했습니다.")
         return envelope("failed", [], f"수집 에이전트 오류: {error}")
 
 
@@ -249,5 +290,5 @@ if __name__ == "__main__":
     }
     for keyword in ["자격증", "이력서 사진"]:
         print(f"\n===== 이하영 + '{keyword}' =====")
-        result = collect(keyword, hayoung)
+        result = collect(keyword, hayoung, on_progress=lambda p: print(f"  [진행] {p['message']}"))
         print(json.dumps(result, ensure_ascii=False, indent=2))
