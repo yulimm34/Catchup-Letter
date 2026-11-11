@@ -1,20 +1,19 @@
 """정책 저장소 (담당: 이가영 · DB 연결: 이유림)
 
 수집 트리거가 정제한 정책을 저장하고, 검색 트리거·화면·메일이 꺼내 쓰는 곳.
-지금은 파일(data/policy_store_gayeong.json)에 저장하고, 통합 시 이 파일의
-load_store / save_store 두 함수만 DB 읽기·쓰기로 바꾸면 나머지는 그대로 동작한다.
+저장 위치는 STORE_BACKEND 로 고른다. 기본은 파일(data/policy_store_gayeong.json),
+클라우드 예약 실행에서는 supabase. 나머지 코드는 저장 위치와 관계없이 그대로 동작한다.
 
-저장 형식
+저장 형식 (매일 00:00 전체 교체)
   {
     "updated_at": "2026-11-12T00:00:05+09:00", # 마지막 갱신 시각 (한국 시간)
     "base_date": "2026-11-12",                # 마감 판정 기준일
-    "sources": {"온통청년": {...}, "은평구청": {...}},   # 출처별 수집 결과
-    "policies": [ 합의 20개 컬럼 정책, ... ],
-    "meta": {policy_id: {"hash": ..., "source_key": ..., "first_seen": ..., "last_seen": ...}}
+    "mode": "전체 교체",
+    "sources": {"온통청년": {"count", "replaced", "note"}, "은평구청": {...}},   # 출처별 결과
+    "policies": [ 합의 23개 컬럼 정책, ... ]
   }
 """
 
-import hashlib
 import json
 import os
 
@@ -24,21 +23,44 @@ STORE_PATH = os.path.join("data", "policy_store_gayeong.json")
 
 
 # ---------------------------------------------------------------
-# 읽기·쓰기 (DB 로 바꿀 지점)
+# 읽기·쓰기 — 저장 위치 선택
+#   STORE_BACKEND=file      (기본) data/policy_store_gayeong.json 파일
+#   STORE_BACKEND=supabase  Supabase DB (클라우드 예약 실행용)
+#                           필요: SUPABASE_URL, SUPABASE_KEY, 테이블은 docs/supabase_policy_tables.sql
 # ---------------------------------------------------------------
 
+def backend():
+    return os.getenv("STORE_BACKEND", "file").strip().lower()      # 실행할 때마다 읽음 (.env 로딩 순서와 무관)
+
+
+POLICY_TABLE = os.getenv("POLICY_TABLE", "policies_gayeong")
+RUN_TABLE = os.getenv("REFRESH_RUN_TABLE", "policy_refresh_runs")
+PAGE = 1000          # Supabase 한 번에 읽는 최대 건수
+BATCH = 500          # 한 번에 저장하는 건수
+
+
 def empty_store():
-    return {"updated_at": None, "base_date": None, "sources": {}, "policies": [], "meta": {}}
+    return {"updated_at": None, "base_date": None, "mode": None, "sources": {}, "policies": []}
 
 
 def load_store():
+    return _db_load() if backend() == "supabase" else _file_load()
+
+
+def save_store(store):
+    return _db_save(store) if backend() == "supabase" else _file_save(store)
+
+
+# 파일 ---------------------------------------------------------------
+
+def _file_load():
     if not os.path.exists(STORE_PATH):
         return empty_store()
     with open(STORE_PATH, encoding="utf-8") as file:
         return json.load(file)
 
 
-def save_store(store):
+def _file_save(store):
     folder = os.path.dirname(STORE_PATH)
     if folder:
         os.makedirs(folder, exist_ok=True)
@@ -48,8 +70,46 @@ def save_store(store):
     os.replace(temp, STORE_PATH)        # 저장 중 끊겨도 기존 파일이 깨지지 않도록
 
 
-def content_hash(text):
-    return hashlib.sha1((text or "").encode("utf-8")).hexdigest()
+# Supabase -----------------------------------------------------------
+
+_client = None
+
+
+def _db():
+    global _client
+    if _client is None:
+        from supabase import create_client
+        _client = create_client(os.environ["SUPABASE_URL"], os.environ["SUPABASE_KEY"])
+    return _client
+
+
+def _db_save(store):
+    """전체 교체: 오늘 정책을 '이번 갱신 표시(refreshed_at)'와 함께 저장한 뒤,
+    표시가 다른(= 오늘 목록에 없는) 정책을 지운다. 지우기 전에 오늘 것이 먼저 들어가므로
+    갱신 중에도 화면의 정책이 0건이 되지 않는다."""
+    db, stamp = _db(), store["updated_at"]
+    rows = [{**policy, "refreshed_at": stamp} for policy in store["policies"]]
+    for start in range(0, len(rows), BATCH):
+        db.table(POLICY_TABLE).upsert(rows[start:start + BATCH], on_conflict="policy_id").execute()
+    db.table(POLICY_TABLE).delete().neq("refreshed_at", stamp).execute()
+    db.table(RUN_TABLE).insert({
+        "updated_at": stamp, "base_date": store.get("base_date"), "mode": store.get("mode"),
+        "sources": store.get("sources"), "saved": len(rows),
+    }).execute()
+
+
+def _db_load():
+    db, policies, start = _db(), [], 0
+    while True:
+        chunk = db.table(POLICY_TABLE).select("*").order("policy_id").range(start, start + PAGE - 1).execute().data
+        policies += [{k: v for k, v in row.items() if k != "refreshed_at"} for row in chunk]
+        if len(chunk) < PAGE:
+            break
+        start += PAGE
+    runs = db.table(RUN_TABLE).select("*").order("updated_at", desc=True).limit(1).execute().data
+    last = runs[0] if runs else {}
+    return {"updated_at": last.get("updated_at"), "base_date": last.get("base_date"),
+            "mode": last.get("mode"), "sources": last.get("sources") or {}, "policies": policies}
 
 
 # ---------------------------------------------------------------
@@ -107,5 +167,5 @@ def search_policies(keyword, region=None, source=None, limit=10, policies=None):
 
 
 def needs_summary(policies=None):
-    """요약이 없거나 내용이 바뀌어 다시 요약해야 하는 정책 목록 (요약 에이전트가 사용)."""
+    """요약이 아직 없는 정책 목록 (요약 에이전트가 사용). 매일 교체되므로 그날 처음 검색된 정책은 요약이 없다."""
     return [p for p in (policies if policies is not None else load_policies()) if not p.get("summary")]
