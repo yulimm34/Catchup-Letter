@@ -13,7 +13,7 @@ import tempfile
 import unittest
 from types import SimpleNamespace as NS
 
-from src.agents_gayeong import collector_agent, region_names, schema
+from src.agents_gayeong import collector_agent, eunpyeong_source, policy_store, refresh, region_names, scheduler, schema, youth_source
 
 
 def call(name, args, call_id):
@@ -139,7 +139,9 @@ class RegionNamesTest(unittest.TestCase):
                 "1114000000\t서울특별시 중구\t존재", "2611000000\t부산광역시 중구\t존재",
                 "4100000000\t경기도\t존재", "4128000000\t경기도 고양시\t존재",
                 "4128100000\t경기도 고양시 덕양구\t존재", "4128500000\t경기도 고양시 일산동구\t존재",
-                "1138010100\t서울특별시 은평구 수색동\t존재"]
+                "1138010100\t서울특별시 은평구 수색동\t존재",
+                "2800000000\t인천광역시\t존재", "2871000000\t인천광역시 강화군\t존재",
+                "1200000000\t전남광주통합특별시\t존재", "1211000000\t전남광주통합특별시 목포시\t존재"]
         path = os.path.join(cls.tmp.name, "국토교통부_전국 법정동_test.csv")
         with open(path, "w", encoding="utf-8") as file:
             file.write("\n".join(rows))
@@ -159,7 +161,13 @@ class RegionNamesTest(unittest.TestCase):
         self.assertEqual(region_names.codes_to_names(["11380"]), ["서울특별시 은평구"])
         self.assertEqual(region_names.codes_to_names(["11380", "11140"]), ["서울특별시"])     # 서울 전체
         self.assertEqual(region_names.codes_to_names(["41281", "41285"]), ["경기도"])         # 고양시 하위 구 전체 = 경기 전체
-        self.assertEqual(region_names.codes_to_names(["11380", "11140", "26110", "41280"]), ["전국"])
+        self.assertEqual(region_names.codes_to_names(["11380", "11140", "26110", "41280", "28710", "12110"]), ["전국"])
+
+    def test_legacy_codes_are_kept_as_sido(self):
+        # 법정동 파일에 없는 예전 코드: 시·도로 넓게 남김 / 통합된 시·도는 통합 시·도로
+        self.assertEqual(region_names.codes_to_names(["28110"]), ["인천광역시"])       # 개편 전 인천 중구
+        self.assertEqual(region_names.codes_to_names(["29170"]), ["전남광주통합특별시"])  # 통합 전 광주 북구
+        self.assertIsNone(region_names.codes_to_names(["99999"]))
 
     def test_normalize_name(self):
         self.assertEqual(region_names.normalize_name("은평구"), "서울특별시 은평구")
@@ -171,6 +179,90 @@ class RegionNamesTest(unittest.TestCase):
         self.assertTrue(region_names.region_overlaps("서울특별시 은평구", ["서울특별시"]))
         self.assertTrue(region_names.region_overlaps("경기도 고양시 덕양구", ["경기도 고양시"]))
         self.assertFalse(region_names.region_overlaps("서울특별시 은평구", ["경기도 고양시"]))
+
+
+class RefreshAndStoreTest(unittest.TestCase):
+    """수집 트리거: 저장·변경 감지·요약 유지·수집 중단 시 기존 정책 유지, 키워드 없는 목록."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.old = (policy_store.STORE_PATH, youth_source.CACHE_PATH, youth_source.fetch_all,
+                    eunpyeong_source.EUNPYEONG_PAGES)
+        policy_store.STORE_PATH = os.path.join(self.tmp.name, "store.json")
+        youth_source.CACHE_PATH = os.path.join(self.tmp.name, "cache.json")
+        eunpyeong_source.EUNPYEONG_PAGES = []          # 테스트에서는 구청 사이트에 접속하지 않음
+        self.items = [self.item("Y1", "청년 자격증 응시료"), self.item("Y2", "청년 월세 지원", "주거")]
+
+    def tearDown(self):
+        (policy_store.STORE_PATH, youth_source.CACHE_PATH, youth_source.fetch_all,
+         eunpyeong_source.EUNPYEONG_PAGES) = self.old
+        self.tmp.cleanup()
+
+    @staticmethod
+    def item(pid, name, category="일자리", content="지원 내용"):
+        return {"policy_id": pid, "policy_name": name, "region": "", "min_age": 19, "max_age": 34,
+                "category": category, "support_content": content, "eligibility_text": "",
+                "application_period_text": "20261101 ~ 20261130", "source_url": "http://example.com", "raw_data": {}}
+
+    def run_refresh(self, items, complete=True):
+        youth_source.fetch_all = lambda *a, **k: (items, complete, "")
+        return refresh.refresh(fetch_youth=True)
+
+    def test_save_and_list_without_keyword(self):
+        result = self.run_refresh(self.items)
+        self.assertEqual(result["data"]["saved"], 2)
+        self.assertEqual(result["data"]["new"], 2)
+        self.assertEqual(len(policy_store.list_policies()), 2)
+        self.assertEqual(len(policy_store.list_policies(categories=["주거"])), 1)
+        listed = collector_agent.collect("", {"region": None})          # 키워드 없이 → LLM 없이 전체
+        self.assertEqual(listed["status"], "success")
+        self.assertEqual(len(listed["data"]["policies"]), 2)
+
+    def test_summary_kept_when_unchanged_and_reset_when_changed(self):
+        self.run_refresh(self.items)
+        store = policy_store.load_store()
+        for policy in store["policies"]:
+            policy["summary"] = {"대상": "청년"}
+        policy_store.save_store(store)
+
+        result = self.run_refresh(self.items)                            # 그대로 → 요약 유지
+        self.assertEqual(result["data"]["unchanged"], 2)
+        self.assertEqual(result["data"]["needs_summary"], 0)
+
+        changed = [self.item("Y1", "청년 자격증 응시료", content="지원 금액 변경"), self.items[1]]
+        result = self.run_refresh(changed)                               # 내용 변경 → 요약 다시 필요
+        self.assertEqual(result["data"]["changed"], 1)
+        self.assertIsNone(policy_store.get_policy("Y1")["summary"])
+        self.assertIsNotNone(policy_store.get_policy("Y2")["summary"])
+
+    def test_interrupted_fetch_keeps_old_policies(self):
+        self.run_refresh(self.items)
+        result = self.run_refresh(self.items[:1], complete=False)        # 중간에 막힘
+        self.assertEqual(result["data"]["saved"], 2)                     # 못 받은 Y2 도 유지
+        self.assertEqual(result["data"]["removed"], 0)
+        result = self.run_refresh(self.items[:1], complete=True)         # 끝까지 받았는데 없음 → 사라짐
+        self.assertEqual(result["data"]["removed"], 1)
+
+    def test_no_store_returns_failed(self):
+        listed = collector_agent.collect("", {"region": None})
+        self.assertEqual(listed["status"], "failed")
+
+
+class SchedulerTest(unittest.TestCase):
+    """매일 밤 12시(한국 시간) 실행 시각 계산."""
+
+    def kst(self, *args):
+        from datetime import datetime
+        return datetime(*args, tzinfo=schema.KST)
+
+    def test_next_run_is_midnight(self):
+        self.assertEqual(scheduler.next_run(self.kst(2026, 11, 11, 15, 30)), self.kst(2026, 11, 12, 0, 0))
+        self.assertEqual(scheduler.next_run(self.kst(2026, 11, 11, 23, 59)), self.kst(2026, 11, 12, 0, 0))
+        self.assertEqual(scheduler.next_run(self.kst(2026, 11, 12, 0, 0)), self.kst(2026, 11, 13, 0, 0))   # 막 실행한 직후
+        self.assertEqual(scheduler.next_run(self.kst(2026, 12, 31, 9, 0)), self.kst(2027, 1, 1, 0, 0))      # 연말
+
+    def test_base_date_is_korean_time(self):
+        self.assertRegex(schema.base_date(), r"^\d{4}-\d{2}-\d{2}$")
 
 
 if __name__ == "__main__":

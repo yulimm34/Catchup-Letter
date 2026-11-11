@@ -6,12 +6,14 @@
   - apply_end 가 기준일보다 지났으면 apply_type 을 "마감"으로 정한다.
   - 비어 있는 항목을 missing_fields 에 기록한다.
 
-기준일: .env 의 TEST_BASE_DATE (YYYY-MM-DD). 없으면 오늘 날짜.
+기준일: .env 의 TEST_BASE_DATE (YYYY-MM-DD). 없으면 한국 시간 오늘 날짜.
 """
 
 import os
 import re
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
+
+KST = timezone(timedelta(hours=9))     # 한국 시간 (서머타임 없음)
 
 CATEGORIES = ["일자리", "주거", "교육·직업·훈련", "금융·복지·문화", "참여·기타"]
 EMPLOYMENTS = ["미취업", "재직", "자영업", "프리랜서", "창업", "기타", "무관"]
@@ -40,9 +42,14 @@ CATEGORY_RULES = [
 DATE_PATTERN = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 
+def today_kst():
+    return datetime.now(KST).date().isoformat()
+
+
 def base_date():
+    """마감 판정 기준일. TEST_BASE_DATE 가 있으면 그 날짜, 없으면 한국 시간 오늘."""
     value = (os.getenv("TEST_BASE_DATE") or "").strip()
-    return value if DATE_PATTERN.match(value) else date.today().isoformat()
+    return value if DATE_PATTERN.match(value) else today_kst()
 
 
 def to_categories(names):
@@ -116,7 +123,7 @@ def finalize(policy):
         "raw_text": policy.get("raw_text") or "",
         "missing_fields": [],
         "summary": policy.get("summary"),
-        "collected_at": _date_or_none(policy.get("collected_at")) or date.today().isoformat(),
+        "collected_at": _date_or_none(policy.get("collected_at")) or today_kst(),
     }
 
     # 누락 기록 (공통 규칙: 원문에 언급이 없으면 null + missing_fields)

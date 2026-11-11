@@ -17,7 +17,6 @@
 import json
 import os
 import re
-from datetime import date
 from urllib.parse import parse_qs, urlparse
 
 import requests
@@ -104,7 +103,7 @@ def get_soup(url):
 
 def clean_lines(text):
     """아이콘 글자 제거, 페이지 하단 담당자 정보 이후는 잘라내되 최종수정일은 남긴다."""
-    lines = [line.strip() for line in text.splitlines() if line.strip()]
+    lines = [" ".join(line.split()) for line in text.splitlines() if line.strip()]   # 특수 공백 정리
     updated = None
     for i, line in enumerate(lines):
         if line.startswith("최종수정일"):
@@ -239,7 +238,7 @@ def to_common(page, fetched, fields):
         "raw_text": fetched["raw_text"],
         "missing_fields": [f for f in ("age_min", "age_max") if fields.get(f) is None],
         "summary": None,
-        "collected_at": date.today().isoformat(),
+        "collected_at": schema.today_kst(),
         # 아래는 에이전트 판단·화면 확인용 내부 정보 (최종 출력에는 포함되지 않음)
         "source_path": " > ".join(menu_path),
         "source_path_from": fetched["menu_path_from"],

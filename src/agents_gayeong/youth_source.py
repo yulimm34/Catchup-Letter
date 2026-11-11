@@ -15,44 +15,60 @@ import json
 import os
 import re
 import time
-from datetime import date
 
-from src.agents_gayeong import region_names
+from src.agents_gayeong import region_names, schema
 from src.youth_api import fetch_policies
 
 CACHE_PATH = os.path.join("data", "youth_cache_gayeong.json")
 PAGE_SIZE = 100      # API 가 100을 거부하면 20 으로 낮추세요.
 MAX_PAGES = 100
 MAX_RESULTS = 10     # 에이전트에게 넘길 최대 건수
-REQUEST_DELAY = 1.0  # 페이지 사이 쉬는 시간(초). 403 이 나면 늘리세요.
+REQUEST_DELAY = 2.0  # 페이지 사이 쉬는 시간(초). 403 이 나면 늘리세요.
 
 
 # ---------------------------------------------------------------
 # 캐시
 # ---------------------------------------------------------------
 
-def build_cache(max_pages=MAX_PAGES):
-    policies = {}
+def fetch_all(max_pages=MAX_PAGES, delay=REQUEST_DELAY):
+    """온통청년 전체 정책을 받는다.
+    반환: (정책 리스트, 끝까지 받았는지, 중단 사유)
+      - 마지막 페이지를 넘어 400 이 오거나 마지막 페이지가 덜 차면 '끝까지 받음'
+      - 403 등으로 막히면 '중간에 중단' → 수집 트리거가 어제 데이터를 지우지 않고 유지한다
+    """
+    policies, complete, reason = {}, False, ""
     for page in range(1, max_pages + 1):
         try:
             items = fetch_policies(page=page, page_size=PAGE_SIZE)
         except Exception as error:
             if not policies:
                 raise            # 첫 페이지부터 실패하면 키·주소 문제이므로 그대로 오류 표시
-            # 마지막 페이지를 넘으면 API 가 오류를 돌려줌 → 받은 것까지 저장
-            print(f"{page}페이지에서 수집 종료 ({error.__class__.__name__})")
+            status = getattr(getattr(error, "response", None), "status_code", None)
+            complete = status == 400          # 마지막 페이지를 넘으면 API 가 400 을 돌려줌
+            reason = f"{page}페이지에서 종료 ({status or error.__class__.__name__})"
+            print(reason)
             break
         if not items:
+            complete = True
             break
         for policy in items:
             policies[policy["policy_id"]] = policy   # policy_id 기준 중복 제거
         print(f"{page}페이지 수집: 누적 {len(policies)}건")
         if len(items) < PAGE_SIZE:
+            complete = True
             break
-        time.sleep(REQUEST_DELAY)   # API 에 너무 빨리 요청하지 않도록 잠시 쉼
+        time.sleep(delay)   # API 에 너무 빨리 요청하지 않도록 잠시 쉼
+    return list(policies.values()), complete, reason
 
+
+def save_cache(policies):
     with open(CACHE_PATH, "w", encoding="utf-8") as file:
-        json.dump(list(policies.values()), file, ensure_ascii=False)
+        json.dump(policies, file, ensure_ascii=False)
+
+
+def build_cache(max_pages=MAX_PAGES):
+    policies, _, _ = fetch_all(max_pages)
+    save_cache(policies)
     return len(policies)
 
 
@@ -175,7 +191,7 @@ def to_common(policy):
         "missing_fields": [field for field, key in (("age_min", "min_age"), ("age_max", "max_age"))
                            if policy.get(key) is None],
         "summary": None,
-        "collected_at": date.today().isoformat(),
+        "collected_at": schema.today_kst(),
     }
 
 

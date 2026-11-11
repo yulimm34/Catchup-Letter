@@ -19,6 +19,10 @@ from functools import lru_cache
 DATA_DIR = "data"
 NATIONWIDE = "전국"
 
+# 통합으로 사라진 시·도 코드 앞 2자리 → 통합된 시·도 코드 앞 2자리
+# (2026-06-30 법정동 파일 기준: 광주광역시·전라남도 → 전남광주통합특별시)
+MERGED_SIDO_PREFIX = {"29": "12", "46": "12"}
+
 
 # ---------------------------------------------------------------
 # 코드표 읽기
@@ -136,19 +140,29 @@ def codes_to_names(codes):
     변환할 수 없으면 None."""
     table = load_table()
     children, leaves_by_sido = _structure()
-    picked = {str(code).strip()[:5] for code in codes if str(code).strip()}
-    picked = {code for code in picked if code in table}
-    if not picked:
+    raw = {str(code).strip()[:5] for code in codes if str(code).strip()}
+
+    # 법정동 파일에 없는 예전 코드(행정구역 개편·통합 전 코드)는 정확한 구를 알 수 없으므로
+    # 지금의 시·도 전체로 넓게 남긴다. (빼 버리면 그 지역 청년에게 정책이 안 보이게 됨)
+    picked, legacy_sidos = set(), set()
+    for code in raw:
+        if code in table:
+            picked.add(code)
+            continue
+        prefix = MERGED_SIDO_PREFIX.get(code[:2], code[:2])
+        if prefix + "000" in table:
+            legacy_sidos.add(prefix)
+    if not picked and not legacy_sidos:
         return None
 
     names, full_sidos = [], 0
-    for prefix in sorted({code[:2] for code in picked}):
+    for prefix in sorted({code[:2] for code in picked} | legacy_sidos):
         mine = {code for code in picked if code[:2] == prefix}
         expanded = set(mine)
         for code in mine:
             expanded |= children.get(code, set())
         leaves = leaves_by_sido.get(prefix, set())
-        if any(_is_sido(code) for code in mine) or (leaves and leaves <= expanded):
+        if prefix in legacy_sidos or any(_is_sido(code) for code in mine) or (leaves and leaves <= expanded):
             names.append(sido_name(prefix) or table.get(sorted(mine)[0]))
             full_sidos += 1
         else:
