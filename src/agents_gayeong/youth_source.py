@@ -16,7 +16,7 @@ import os
 import re
 import time
 
-from src.agents_gayeong import region_names, schema
+from src.agents_gayeong import region_names, schema, youth_codes
 from src.youth_api import fetch_policies
 
 CACHE_PATH = os.path.join("data", "youth_cache_gayeong.json")
@@ -174,9 +174,13 @@ def to_common(policy):
         "region": policy_regions(policy),
         "age_min": policy.get("min_age"),
         "age_max": policy.get("max_age"),
-        "marital": None,          # API 코드 의미 확인 전까지 비움 (missing 기록)
-        "employment": None,       # API 코드 의미 확인 전까지 비움 (missing 기록)
-        "income": {"text": "", "type": None, "value": None},
+        # 조건 코드 → 온통청년 화면 이름 (youth_codes.py, 표에 없는 코드는 비움)
+        "marital": youth_codes.decode_one(raw, "marital"),
+        "employment": youth_codes.decode_list(raw, "employment"),
+        "education": youth_codes.decode_list(raw, "education"),
+        "major": youth_codes.decode_list(raw, "major"),
+        "special_target": youth_codes.decode_list(raw, "special_target"),
+        "income": youth_codes.decode_income(raw),
         "apply_type": "기간" if apply_end else None,
         "apply_start": apply_start,
         "apply_end": apply_end,
@@ -188,7 +192,9 @@ def to_common(policy):
             "문의처": first_text(raw, "sprvsnInstCdNm", "operInstCdNm"),
         },
         "raw_text": raw_text,
-        "missing_fields": [field for field, key in (("age_min", "min_age"), ("age_max", "max_age"))
+        # 연령 제한 없음(N)이면 나이가 비어 있는 게 정상 → 누락으로 기록하지 않음
+        "missing_fields": [] if youth_codes.age_unlimited(raw) else
+                          [field for field, key in (("age_min", "min_age"), ("age_max", "max_age"))
                            if policy.get(key) is None],
         "summary": None,
         "collected_at": schema.today_kst(),

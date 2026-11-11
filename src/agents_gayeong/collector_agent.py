@@ -17,7 +17,7 @@
   - 실제 데이터는 도구가 가져온 것만 반환 (LLM은 policy_id 만 고름)
   - policy_id 기준 중복 제거, 필수 필드 누락 기록
   - 추가 탐색 최대 2회, 전체 반복 최대 6회
-  - 최종 출력은 합의한 20개 컬럼 형식 (schema.finalize)
+  - 최종 출력은 합의 형식 23개 컬럼 (schema.finalize)
 
 응답 형식 (데이터 형식 합의안)
   {"agent": "collector", "status": ..., "data": {"policies": [...], "not_found_sources": [...]},
@@ -303,7 +303,8 @@ if __name__ == "__main__":
         "region": "서울특별시 은평구",
         "age": 28,
         "marital": "미혼",
-        "employment": "미취업",
+        "employment": "미취업자",
+        "education": "대학 졸업",
         "income": 0,
     }
     progress = lambda p: print(f"  [진행] {p['message']}")

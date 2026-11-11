@@ -1,8 +1,9 @@
 """정책 데이터 최종 형식 정리 (담당: 이가영)
 
-수집 도구가 만든 정책을 팀이 합의한 20개 컬럼 형식으로 정리한다.
+수집 도구가 만든 정책을 팀이 합의한 형식(23개 컬럼)으로 정리한다.
   - 컬럼 이름·구성을 합의안 그대로 맞추고, 그 외 컬럼은 내보내지 않는다.
-  - category / employment / marital / income.type / apply_type 을 허용 값으로 맞춘다.
+  - category / marital / employment / education / major / special_target / income.type / apply_type 을
+    허용 값으로 맞춘다. (학력·전공·취업상태·특화분야는 온통청년 조건 화면과 같은 이름)
   - apply_end 가 기준일보다 지났으면 apply_type 을 "마감"으로 정한다.
   - 비어 있는 항목을 missing_fields 에 기록한다.
 
@@ -16,15 +17,24 @@ from datetime import date, datetime, timedelta, timezone
 KST = timezone(timedelta(hours=9))     # 한국 시간 (서머타임 없음)
 
 CATEGORIES = ["일자리", "주거", "교육·직업·훈련", "금융·복지·문화", "참여·기타"]
-EMPLOYMENTS = ["미취업", "재직", "자영업", "프리랜서", "창업", "기타", "무관"]
 MARITALS = ["무관", "미혼", "기혼"]
+
+# 온통청년 조건 화면과 같은 이름 ('제한없음'은 합의 규칙대로 '무관')
+EMPLOYMENTS = ["재직자", "자영업자", "미취업자", "프리랜서", "일용근로자", "(예비)창업자",
+               "단기근로자", "영농종사자", "기타", "무관"]
+EDUCATIONS = ["고졸 미만", "고교 재학", "고졸 예정", "고교 졸업", "대학 재학", "대졸 예정",
+              "대학 졸업", "석·박사", "기타", "무관"]
+MAJORS = ["인문계열", "사회계열", "상경계열", "이학계열", "공학계열", "예체능계열", "농산업계열", "기타", "무관"]
+SPECIAL_TARGETS = ["중소기업", "여성", "기초생활수급자", "한부모가정", "장애인", "농업인", "군인",
+                   "지역인재", "기타", "무관"]
 INCOME_TYPES = ["무관", "연소득", "중위소득", "기타"]
 APPLY_TYPES = ["기간", "상시", "마감"]
 DETAIL_KEYS = ["상세내용", "신청방법", "제출서류", "유의사항", "문의처"]
 
 SCHEMA_KEYS = [
     "policy_id", "title", "source", "source_url", "category", "keywords", "region",
-    "age_min", "age_max", "marital", "employment", "income", "apply_type",
+    "age_min", "age_max", "marital", "employment", "education", "major", "special_target",
+    "income", "apply_type",
     "apply_start", "apply_end", "details", "raw_text", "missing_fields",
     "summary", "collected_at",
 ]
@@ -78,11 +88,14 @@ def _int_or_none(value):
 
 def _allowed_list(values, allowed):
     picked = [v for v in (values or []) if v in allowed]
-    return list(dict.fromkeys(picked)) or None
+    picked = list(dict.fromkeys(picked))
+    if "무관" in picked:
+        return ["무관"]            # 제한 없음이 섞여 있으면 '무관' 하나로
+    return picked or None
 
 
 def finalize(policy):
-    """수집 도구가 만든 정책 1건 → 합의 형식 20개 컬럼."""
+    """수집 도구가 만든 정책 1건 → 합의 형식 23개 컬럼."""
     missing = set(policy.get("missing_fields") or [])
 
     details = {key: str((policy.get("details") or {}).get(key) or "") for key in DETAIL_KEYS}
@@ -102,6 +115,9 @@ def finalize(policy):
     region = policy.get("region") or None
     marital = policy.get("marital") if policy.get("marital") in MARITALS else None
     employment = _allowed_list(policy.get("employment"), EMPLOYMENTS)
+    education = _allowed_list(policy.get("education"), EDUCATIONS)
+    major = _allowed_list(policy.get("major"), MAJORS)
+    special_target = _allowed_list(policy.get("special_target"), SPECIAL_TARGETS)
 
     result = {
         "policy_id": policy["policy_id"],
@@ -115,6 +131,9 @@ def finalize(policy):
         "age_max": _int_or_none(policy.get("age_max")),
         "marital": marital,
         "employment": employment,
+        "education": education,
+        "major": major,
+        "special_target": special_target,
         "income": income,
         "apply_type": apply_type,
         "apply_start": apply_start,
@@ -127,7 +146,7 @@ def finalize(policy):
     }
 
     # 누락 기록 (공통 규칙: 원문에 언급이 없으면 null + missing_fields)
-    for field in ("region", "marital", "employment", "apply_type"):
+    for field in ("region", "marital", "employment", "education", "major", "special_target", "apply_type"):
         if result[field] is None:
             missing.add(field)
     if apply_type == "기간":

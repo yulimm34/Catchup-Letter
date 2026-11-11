@@ -36,7 +36,8 @@ TOOL_NAMES = {
 FIELD_LABELS = {
     "title": "정책명", "source_url": "원문 링크", "region": "지역", "age_min": "최소 나이",
     "age_max": "최대 나이", "marital": "혼인 조건", "apply_type": "신청 유형", "apply_start": "신청 시작일",
-    "apply_end": "신청 마감일", "income": "소득 조건", "raw_text": "원문", "employment": "취업 상태",
+    "apply_end": "신청 마감일", "income": "소득 조건", "raw_text": "원문", "employment": "취업상태",
+    "education": "학력", "major": "전공요건", "special_target": "특화분야",
     "details.상세내용": "상세내용", "details.신청방법": "신청방법", "details.제출서류": "제출서류",
     "details.유의사항": "유의사항", "details.문의처": "문의처",
 }
@@ -67,7 +68,14 @@ def show_policy(policy):
         c2.metric("지역", region_text(policy.get("region")))
         c3.metric("혼인 조건", policy.get("marital") or "확인 필요")
         c4.metric("분야", ", ".join(policy.get("category") or []) or "-")
-        st.write("**취업 상태** " + (" / ".join(policy["employment"]) if policy.get("employment") else "확인 필요"))
+        income = policy.get("income") or {}
+        conditions = [
+            ("취업상태", policy.get("employment")), ("학력", policy.get("education")),
+            ("전공요건", policy.get("major")), ("특화분야", policy.get("special_target")),
+        ]
+        for name, values in conditions:
+            st.write(f"**{name}** " + (" · ".join(values) if values else "확인 필요"))
+        st.write(f"**소득** {income.get('text') or '확인 필요'}")
         missing = policy.get("missing_fields") or []
         if missing:
             st.warning("원문에서 확인되지 않은 항목: " + ", ".join(FIELD_LABELS.get(f, f) for f in missing))
@@ -92,10 +100,12 @@ with st.sidebar:
     region = st.text_input("거주 지역 (비우면 전체)", "서울특별시 은평구")
     age = st.number_input("나이", min_value=15, max_value=50, value=28)
     marital = st.selectbox("혼인 여부", ["미혼", "기혼"])
-    employment = st.selectbox("취업 상태", ["미취업", "재직", "자영업"])
+    employment = st.selectbox("취업상태", [e for e in schema.EMPLOYMENTS if e != "무관"], index=2)
+    education = st.selectbox("학력", [e for e in schema.EDUCATIONS if e != "무관"], index=6)
     income = st.number_input("연소득(만원)", min_value=0, max_value=20000, value=0, step=100)
     st.caption("기본값: 대표 페르소나 이하영")
-profile = {"region": region, "age": age, "marital": marital, "employment": employment, "income": income}
+profile = {"region": region, "age": age, "marital": marital, "employment": employment,
+           "education": education, "income": income}
 
 st.title("🔎 수집+정제 에이전트 테스트")
 saved = policy_store.load_store()

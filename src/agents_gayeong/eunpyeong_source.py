@@ -32,6 +32,7 @@ MODEL = os.getenv("OPENAI_MODEL", "gpt-4o-mini")
 HEADERS = {"User-Agent": "Mozilla/5.0 (CatchupLetter student project)"}
 
 SOURCE_NAME = "은평구청"
+EXTRACT_VERSION = "2"   # 원문 정리 규칙(EXTRACT_PROMPT)을 바꾸면 올림 → 다음 갱신 때 모든 페이지를 다시 정리
 DEFAULT_REGION = "서울특별시 은평구"     # 구청 사업이므로 원문에 지역이 없을 때 쓰는 기본값
 HINT_SIDO = "서울특별시"                 # '은평구' 같은 약칭을 정식 명칭으로 바꿀 때 참고
 
@@ -59,9 +60,13 @@ EXTRACT_PROMPT = """너는 구청 청년정책 페이지 원문을 정리하는 
 규칙
 - 원문에 없거나 확실하지 않은 값은 반드시 null 로 둔다. 추측하거나 계산해서 채우지 않는다.
 - 날짜는 원문에 연·월·일이 모두 있을 때만 YYYY-MM-DD 로 쓴다.
-- employment 는 아래 허용 값 중에서만 고른다: 미취업, 재직, 자영업, 프리랜서, 창업, 기타, 무관
-  · 기본 지원 대상의 취업 상태만 넣는다.
-  · '○○도 지원 가능', '○○는 제외' 같은 예외·조건부 내용은 employment_note 에 원문 문장 그대로 모두 넣는다. 하나도 빠뜨리지 않는다.
+- 아래 네 항목은 허용 값 중에서만 고른다. 원문에 조건이 없으면 null, 제한이 없다고 적혀 있으면 ["무관"].
+  · employment(취업상태): 재직자, 자영업자, 미취업자, 프리랜서, 일용근로자, (예비)창업자, 단기근로자, 영농종사자, 기타, 무관
+  · education(학력): 고졸 미만, 고교 재학, 고졸 예정, 고교 졸업, 대학 재학, 대졸 예정, 대학 졸업, 석·박사, 기타, 무관
+  · major(전공요건): 인문계열, 사회계열, 상경계열, 이학계열, 공학계열, 예체능계열, 농산업계열, 기타, 무관
+  · special_target(특화분야): 중소기업, 여성, 기초생활수급자, 한부모가정, 장애인, 농업인, 군인, 지역인재, 기타, 무관
+- employment 에는 원문에서 '지원 가능'하다고 적힌 취업 상태를 모두 넣는다. (예: '단기근로자의 경우 지원가능' → 단기근로자 포함)
+- 취업 상태의 예외·조건부 문장('○○도 지원 가능', '○○는 제외', '3개월 이하' 등)은 employment_note 에 원문 그대로 모두 넣는다. 하나도 빠뜨리지 않는다.
 - marital: 원문에 혼인 조건이 없으면 null.
 - apply_type: 상시 접수면 "상시", 기간이 정해져 있으면 "기간", 원문에 '마감'이 표시되어 있으면 "마감", 알 수 없으면 null.
 - details 의 각 항목에는 원문 문장을 거의 그대로 옮긴다.
@@ -70,7 +75,7 @@ EXTRACT_PROMPT = """너는 구청 청년정책 페이지 원문을 정리하는 
  "age_min": 숫자 또는 null, "age_max": 숫자 또는 null,
  "region": ["원문에 적힌 대상 지역"],
  "marital": "무관" | "미혼" | "기혼" | null,
- "employment": ["허용 값"],
+ "employment": ["허용 값"], "education": ["허용 값"], "major": ["허용 값"], "special_target": ["허용 값"],
  "employment_note": "취업 상태 예외·조건부 문장 또는 null",
  "income": {"text": "원문 소득 조건 또는 null", "type": "무관" | "연소득" | "중위소득" | "기타" | null, "value": 숫자 또는 null},
  "apply_type": "기간" | "상시" | "마감" | null,
@@ -229,6 +234,9 @@ def to_common(page, fetched, fields):
         "age_max": fields.get("age_max"),
         "marital": fields.get("marital"),
         "employment": fields.get("employment"),
+        "education": fields.get("education"),
+        "major": fields.get("major"),
+        "special_target": fields.get("special_target"),
         "income": fields.get("income") or {},
         # 마감: 메뉴 경로에 '(마감)'이 있으면 코드로 확정, 없으면 LLM 정리값
         "apply_type": "마감" if closed_from_path(menu_path) else fields.get("apply_type"),

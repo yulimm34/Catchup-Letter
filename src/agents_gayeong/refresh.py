@@ -83,7 +83,8 @@ def refresh(client=None, on_progress=None, fetch_youth=True):
         pid = eunpyeong_source.page_id(page["url"])
         try:
             fetched = eunpyeong_source.fetch_page(page)
-            key = policy_store.content_hash(fetched["raw_text"] + "|" + " > ".join(fetched["menu_path"]))
+            key = policy_store.content_hash(fetched["raw_text"] + "|" + " > ".join(fetched["menu_path"])
+                                            + "|v" + eunpyeong_source.EXTRACT_VERSION)
             if pid in old_by_id and old_meta.get(pid, {}).get("source_key") == key:
                 policy = dict(old_by_id[pid])            # 원문·메뉴가 같으면 LLM 정리 생략
                 local_reused += 1

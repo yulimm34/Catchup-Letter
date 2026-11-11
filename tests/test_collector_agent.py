@@ -13,7 +13,7 @@ import tempfile
 import unittest
 from types import SimpleNamespace as NS
 
-from src.agents_gayeong import collector_agent, eunpyeong_source, policy_store, refresh, region_names, scheduler, schema, youth_source
+from src.agents_gayeong import collector_agent, eunpyeong_source, policy_store, refresh, region_names, scheduler, schema, youth_codes, youth_source
 
 
 def call(name, args, call_id):
@@ -40,7 +40,7 @@ def fake_client(steps):
     return NS(responses=FakeResponses(steps))
 
 
-PROFILE = {"region": "서울특별시 은평구", "age": 28, "marital": "미혼", "employment": "미취업", "income": 0}
+PROFILE = {"region": "서울특별시 은평구", "age": 28, "marital": "미혼", "employment": "미취업자", "income": 0}
 
 
 class CollectorFlowTest(unittest.TestCase):
@@ -124,8 +124,16 @@ class SchemaTest(unittest.TestCase):
         final = schema.finalize(self.base(employment=["미취업자 및 사업등록사실이 없는 자"], marital="비혼"))
         self.assertIsNone(final["employment"])                      # 허용 값이 아니면 비우고
         self.assertIsNone(final["marital"])
-        for field in ("employment", "marital", "region", "apply_type", "details.문의처"):
+        for field in ("employment", "education", "major", "special_target", "marital", "region",
+                      "apply_type", "details.문의처"):
             self.assertIn(field, final["missing_fields"])           # 누락으로 기록
+
+    def test_onthong_condition_names(self):
+        final = schema.finalize(self.base(employment=["미취업자", "단기근로자"], education=["대학 졸업"],
+                                          major=["무관", "공학계열"], special_target=["중소기업"]))
+        self.assertEqual(final["employment"], ["미취업자", "단기근로자"])
+        self.assertEqual(final["major"], ["무관"])                 # 제한없음이 섞이면 무관 하나로
+        self.assertEqual(len(final), 23)
 
 
 class RegionNamesTest(unittest.TestCase):
@@ -263,6 +271,36 @@ class SchedulerTest(unittest.TestCase):
 
     def test_base_date_is_korean_time(self):
         self.assertRegex(schema.base_date(), r"^\d{4}-\d{2}-\d{2}$")
+
+
+class YouthCodesTest(unittest.TestCase):
+    """온통청년 조건 코드 해석 (표에 없는 코드는 추측하지 않음)."""
+
+    RAW = {"mrgSttsCd": "0055003", "jobCd": "0013003,0013007", "schoolCd": "0049010",
+           "plcyMajorCd": "0011005", "sbizCd": "0014001,9999999", "earnCndSeCd": "0043002",
+           "earnMinAmt": "0", "earnMaxAmt": "5000", "sprtTrgtAgeLmtYn": "N"}
+
+    def test_decode(self):
+        self.assertEqual(youth_codes.decode_one(self.RAW, "marital"), "무관")
+        self.assertEqual(youth_codes.decode_list(self.RAW, "employment"), ["미취업자", "단기근로자"])
+        self.assertEqual(youth_codes.decode_list(self.RAW, "education"), ["무관"])
+        self.assertEqual(youth_codes.decode_list(self.RAW, "special_target"), ["중소기업"])   # 모르는 코드는 버림
+        self.assertEqual(youth_codes.decode_income(self.RAW),
+                         {"text": "연소득 5000만원 이하", "type": "연소득", "value": 5000})
+        self.assertTrue(youth_codes.age_unlimited(self.RAW))
+
+    def test_unknown_codes_stay_empty(self):
+        self.assertIsNone(youth_codes.decode_list({"jobCd": "1234567"}, "employment"))
+        self.assertIsNone(youth_codes.decode_list({}, "education"))
+
+    def test_youth_policy_gets_conditions(self):
+        item = {"policy_id": "Y9", "policy_name": "테스트", "region": "", "min_age": None, "max_age": None,
+                "category": "일자리", "support_content": "x", "eligibility_text": "",
+                "application_period_text": "", "source_url": "http://x", "raw_data": self.RAW}
+        final = schema.finalize(youth_source.to_common(item))
+        self.assertEqual(final["employment"], ["미취업자", "단기근로자"])
+        self.assertEqual(final["major"], ["공학계열"])
+        self.assertNotIn("age_min", final["missing_fields"])       # 연령 제한 없음(N)이면 누락 아님
 
 
 if __name__ == "__main__":
