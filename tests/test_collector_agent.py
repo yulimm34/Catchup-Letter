@@ -202,11 +202,14 @@ class RefreshAndStoreTest(unittest.TestCase):
         policy_store.STORE_PATH = os.path.join(self.tmp.name, "store.json")
         youth_source.CACHE_PATH = os.path.join(self.tmp.name, "cache.json")
         eunpyeong_source.EUNPYEONG_PAGES = []          # 테스트에서는 구청 사이트에 접속하지 않음
+        self.old_unknown = refresh.INCLUDE_UNKNOWN_REGION
+        refresh.INCLUDE_UNKNOWN_REGION = True           # 가짜 정책은 지역 정보가 없어 이 테스트에서만 포함
         self.items = [self.item("Y1", "청년 자격증 응시료"), self.item("Y2", "청년 월세 지원", "주거")]
 
     def tearDown(self):
         (policy_store.STORE_PATH, youth_source.CACHE_PATH, youth_source.fetch_all,
          eunpyeong_source.EUNPYEONG_PAGES) = self.old
+        refresh.INCLUDE_UNKNOWN_REGION = self.old_unknown
         self.tmp.cleanup()
 
     @staticmethod
@@ -373,6 +376,49 @@ class DbBackendTest(unittest.TestCase):
         self.assertEqual(sorted(p["policy_id"] for p in loaded["policies"]), ["A", "C"])   # B 는 삭제
         self.assertEqual(loaded["updated_at"], "2026-11-13T00:00:01+09:00")
         self.assertNotIn("refreshed_at", loaded["policies"][0])
+
+
+class ScopeTest(unittest.TestCase):
+    """수집 범위: 서울특별시·경기도 + 전국 정책만 저장 (페르소나 기준)."""
+
+    def test_in_scope_rules(self):
+        sidos = ["서울특별시", "경기도"]
+        self.assertTrue(region_names.in_scope(["서울특별시 은평구"], sidos))
+        self.assertTrue(region_names.in_scope(["경기도"], sidos))
+        self.assertTrue(region_names.in_scope(["부산광역시", "경기도 고양시"], sidos))      # 하나라도 포함되면
+        self.assertTrue(region_names.in_scope(["전국"], sidos))
+        self.assertFalse(region_names.in_scope(["전국"], sidos, include_nationwide=False))
+        self.assertFalse(region_names.in_scope(["부산광역시 중구"], sidos))
+        self.assertTrue(region_names.in_scope(None, sidos))                                # 지역 정보 없음 → 매칭에서 판단
+        self.assertFalse(region_names.in_scope(None, sidos, include_unknown=False))
+
+    def test_refresh_keeps_only_target_regions(self):
+        tmp = tempfile.TemporaryDirectory()
+        old = (policy_store.STORE_PATH, youth_source.CACHE_PATH, youth_source.fetch_all,
+               eunpyeong_source.EUNPYEONG_PAGES, youth_source.policy_regions)
+        try:
+            policy_store.STORE_PATH = os.path.join(tmp.name, "store.json")
+            youth_source.CACHE_PATH = os.path.join(tmp.name, "cache.json")
+            eunpyeong_source.EUNPYEONG_PAGES = []
+            regions = {"S": ["서울특별시"], "G": ["경기도 고양시"], "N": ["전국"], "B": ["부산광역시"],
+                       "M": ["부산광역시", "서울특별시", "전북특별자치도"], "U": None}
+            youth_source.policy_regions = lambda item: regions[item["policy_id"]]
+            items = [RefreshAndStoreTest.item(pid, pid) for pid in regions]
+            youth_source.fetch_all = lambda *a, **k: (items, True, "")
+            result = refresh.refresh(fetch_youth=True)
+            # 기본값: 서울·경기 청년이 대상인 정책 (S, G, 전국 N, 서울 포함 여러 시·도 M)
+            # 다른 시·도만(B), 지역 정보 없음(U)은 저장하지 않음
+            self.assertEqual(sorted(p["policy_id"] for p in policy_store.load_policies()), ["G", "M", "N", "S"])
+            self.assertEqual(policy_store.get_policy("M")["region"], ["부산광역시", "서울특별시", "전북특별자치도"])  # 원래대로
+            self.assertIn("범위 밖 2건 제외", result["data"]["sources"]["온통청년"]["note"])
+            # 화면 필터: 전국(필터 없음) → 전부, 전북 → 전북도 실제 대상인 N·M 만, 서울 은평구 → S·N·M
+            self.assertEqual(len(policy_store.list_policies()), 4)
+            self.assertEqual(sorted(p["policy_id"] for p in policy_store.list_policies(region="전북특별자치도")), ["M", "N"])
+            self.assertEqual(sorted(p["policy_id"] for p in policy_store.list_policies(region="서울특별시 은평구")), ["M", "N", "S"])
+        finally:
+            (policy_store.STORE_PATH, youth_source.CACHE_PATH, youth_source.fetch_all,
+             eunpyeong_source.EUNPYEONG_PAGES, youth_source.policy_regions) = old
+            tmp.cleanup()
 
 
 if __name__ == "__main__":

@@ -232,3 +232,22 @@ def region_overlaps(user_region, policy_regions):
         if words[:size] == user_words[:size]:
             return True
     return False
+
+
+def in_scope(regions, target_sidos, include_nationwide=True, include_unknown=True):
+    """정책 지역이 수집 범위(예: 서울특별시·경기도)에 들어가는지.
+    regions: 정책의 region 리스트 (예: ["서울특별시 은평구"], ["경기도"], ["전국"], None)
+    - 대상 시·도 전체 또는 그 안의 시·군·구 정책 → 포함
+    - 전국 정책 → include_nationwide 에 따라
+    - 지역 정보 없음 → include_unknown 에 따라 (매칭 단계에서 판단)
+    """
+    if not regions:
+        return include_unknown
+    for region in regions:
+        if region == NATIONWIDE:
+            if include_nationwide:
+                return True
+            continue
+        if region.split()[0] in target_sidos:
+            return True
+    return False

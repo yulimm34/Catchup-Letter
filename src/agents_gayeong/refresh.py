@@ -1,6 +1,7 @@
 """수집 트리거 · 수집+정제 에이전트 (담당: 이가영)
 
 전날 정책을 모두 지우고 오늘 정책을 처음부터 다시 수집·정제해 저장한다.
+수집 범위는 서울·경기 청년이 대상에 들어가는 정책 (서울·경기 정책 + 전국 정책 + 서울·경기를 포함한 여러 시·도 정책).
 
 예약 실행은 오케스트레이터(김서영)가 담당한다.
   - 오케스트레이터가 매일 00:00(한국 시간)에 refresh() 를 한 번 호출한다.
@@ -28,12 +29,42 @@ from datetime import datetime
 
 from dotenv import load_dotenv
 
-from src.agents_gayeong import eunpyeong_source, policy_store, schema, youth_source
+from src.agents_gayeong import eunpyeong_source, policy_store, region_names, schema, youth_source
 
 load_dotenv()
 
 YOUTH = "온통청년"
 LOCAL = eunpyeong_source.SOURCE_NAME
+
+# 수집 범위 (페르소나 기준: 이하영 서울 은평구, 최승빈 경기 고양시)
+#   서울·경기 청년이 대상에 들어가는 정책만 저장한다.
+#     - 서울특별시·경기도(와 그 안의 구·시·군) 정책
+#     - 전국 정책 (서울·경기 포함)
+#     - 서울·경기를 포함해 여러 시·도를 함께 대상으로 하는 정책 (지역 목록은 원래대로 유지)
+#   서울·경기가 대상에 없는 정책, 지역 정보가 없는 정책은 저장하지 않는다.
+#   화면에서 다른 시·도(예: 전북)를 누르면, 그 지역도 실제 대상인 전국·여러 시·도 정책만 나온다.
+#   .env 로 바꿀 수 있다: TARGET_SIDOS=서울특별시,경기도 (비우면 전국 모든 정책 저장)
+TARGET_SIDOS = [s.strip() for s in os.getenv("TARGET_SIDOS", "서울특별시,경기도").split(",") if s.strip()]
+INCLUDE_NATIONWIDE = os.getenv("INCLUDE_NATIONWIDE", "true").lower() == "true"          # 전국 대상 정책 포함
+INCLUDE_UNKNOWN_REGION = os.getenv("INCLUDE_UNKNOWN_REGION", "false").lower() == "true"  # 지역 정보 없는 정책 포함
+TRIM_REGION_TO_SCOPE = os.getenv("TRIM_REGION_TO_SCOPE", "false").lower() == "true"     # true 면 여러 시·도 정책의 지역을 서울·경기만 남김
+
+
+def in_scope(policy):
+    if not TARGET_SIDOS:
+        return True
+    return region_names.in_scope(policy.get("region"), TARGET_SIDOS, INCLUDE_NATIONWIDE, INCLUDE_UNKNOWN_REGION)
+
+
+def trim_region(policy):
+    """서울·경기와 다른 시·도를 함께 대상으로 하는 정책은 지역 목록에서 서울·경기만 남긴다.
+    (예: ['서울특별시', '부산광역시', '경기도'] → ['서울특별시', '경기도'])
+    그래야 화면에서 '전북' 등을 눌렀을 때 이 정책이 나오지 않는다."""
+    if TARGET_SIDOS and TRIM_REGION_TO_SCOPE and policy.get("region"):
+        kept = [r for r in policy["region"] if r.split()[0] in TARGET_SIDOS
+                or (r == region_names.NATIONWIDE and INCLUDE_NATIONWIDE)]
+        policy["region"] = kept or policy["region"]
+    return policy
 
 
 def refresh(client=None, on_progress=None, fetch_youth=True):
@@ -71,9 +102,14 @@ def refresh(client=None, on_progress=None, fetch_youth=True):
         else:
             raw, complete, reason = youth_source.load_cache(), True, "기존 캐시 사용"
         if complete:
-            today += [schema.finalize(youth_source.to_common(item)) for item in raw]
-            sources[YOUTH] = {"count": len(raw), "replaced": True, "note": reason or "전체 수집"}
-            report("youth_done", f"온통청년 {len(raw)}건 새로 정제 완료")
+            refined = [schema.finalize(youth_source.to_common(item)) for item in raw]
+            kept_in_scope = [trim_region(p) for p in refined if in_scope(p)]
+            today += kept_in_scope
+            dropped = len(refined) - len(kept_in_scope)
+            sources[YOUTH] = {"count": len(kept_in_scope), "replaced": True,
+                              "note": (reason or "전체 수집") + f" · 받은 {len(raw)}건 중 범위 밖 {dropped}건 제외"}
+            report("youth_done", f"온통청년 {len(raw)}건 정제 → 수집 범위({', '.join(TARGET_SIDOS) or '전국'}) "
+                                 f"{len(kept_in_scope)}건 저장, 범위 밖 {dropped}건 제외")
         else:
             kept = yesterday_by_source.get(YOUTH, [])
             today += kept
@@ -118,6 +154,8 @@ def refresh(client=None, on_progress=None, fetch_youth=True):
         unique[policy["policy_id"]] = policy                  # policy_id 기준 중복 제거
     policies = sorted(unique.values(), key=lambda p: (p["source"], p["policy_id"]))
     store = {"updated_at": now, "base_date": schema.base_date(), "mode": "전체 교체",
+             "scope": {"sidos": TARGET_SIDOS, "nationwide": INCLUDE_NATIONWIDE,
+                       "unknown_region": INCLUDE_UNKNOWN_REGION, "trim_region": TRIM_REGION_TO_SCOPE},
              "sources": sources, "policies": policies}
     policy_store.save_store(store)                            # 전날 저장본을 한 번에 교체
 
