@@ -13,7 +13,7 @@ import tempfile
 import unittest
 from types import SimpleNamespace as NS
 
-from src.agents_gayeong import collector_agent, eunpyeong_source, policy_store, refresh, region_names, scheduler, schema, youth_codes, youth_source
+from src.agents_gayeong import collector_agent, eunpyeong_source, policy_store, refresh, region_names, schema, youth_codes, youth_source
 
 
 def call(name, args, call_id):
@@ -107,6 +107,9 @@ class SchemaTest(unittest.TestCase):
         policy.update(extra)
         return policy
 
+    def test_base_date_is_korean_time(self):
+        self.assertRegex(schema.base_date(), r"^\d{4}-\d{2}-\d{2}$")
+
     def test_category_mapping(self):
         self.assertEqual(schema.to_categories(["청년 일자리 지원"]), ["일자리"])
         self.assertEqual(schema.to_categories(["복지문화"]), ["금융·복지·문화"])
@@ -190,7 +193,7 @@ class RegionNamesTest(unittest.TestCase):
 
 
 class RefreshAndStoreTest(unittest.TestCase):
-    """수집 트리거: 저장·변경 감지·요약 유지·수집 중단 시 기존 정책 유지, 키워드 없는 목록."""
+    """수집 트리거(전체 교체): 매일 전날 정책을 지우고 새로 저장, 실패한 출처만 전날 유지, 키워드 없는 목록."""
 
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -219,58 +222,39 @@ class RefreshAndStoreTest(unittest.TestCase):
     def test_save_and_list_without_keyword(self):
         result = self.run_refresh(self.items)
         self.assertEqual(result["data"]["saved"], 2)
-        self.assertEqual(result["data"]["new"], 2)
         self.assertEqual(len(policy_store.list_policies()), 2)
         self.assertEqual(len(policy_store.list_policies(categories=["주거"])), 1)
         listed = collector_agent.collect("", {"region": None})          # 키워드 없이 → LLM 없이 전체
         self.assertEqual(listed["status"], "success")
         self.assertEqual(len(listed["data"]["policies"]), 2)
 
-    def test_summary_kept_when_unchanged_and_reset_when_changed(self):
+    def test_full_replace_even_if_same(self):
         self.run_refresh(self.items)
         store = policy_store.load_store()
         for policy in store["policies"]:
             policy["summary"] = {"대상": "청년"}
         policy_store.save_store(store)
 
-        result = self.run_refresh(self.items)                            # 그대로 → 요약 유지
-        self.assertEqual(result["data"]["unchanged"], 2)
-        self.assertEqual(result["data"]["needs_summary"], 0)
-
-        changed = [self.item("Y1", "청년 자격증 응시료", content="지원 금액 변경"), self.items[1]]
-        result = self.run_refresh(changed)                               # 내용 변경 → 요약 다시 필요
-        self.assertEqual(result["data"]["changed"], 1)
+        result = self.run_refresh(self.items)                            # 내용이 같아도 새로 교체
+        self.assertEqual(result["data"]["replaced_sources"], ["온통청년", "은평구청"])
+        self.assertEqual(result["data"]["needs_summary"], 2)             # 요약도 새로 (비교하지 않음)
         self.assertIsNone(policy_store.get_policy("Y1")["summary"])
-        self.assertIsNotNone(policy_store.get_policy("Y2")["summary"])
 
-    def test_interrupted_fetch_keeps_old_policies(self):
+    def test_policies_missing_today_are_deleted(self):
+        self.run_refresh(self.items)
+        result = self.run_refresh(self.items[:1])                        # 오늘은 Y1 만 있음
+        self.assertEqual(result["data"]["saved"], 1)
+        self.assertIsNone(policy_store.get_policy("Y2"))                 # 전날 정책은 삭제
+
+    def test_interrupted_fetch_keeps_yesterday_for_that_source(self):
         self.run_refresh(self.items)
         result = self.run_refresh(self.items[:1], complete=False)        # 중간에 막힘
-        self.assertEqual(result["data"]["saved"], 2)                     # 못 받은 Y2 도 유지
-        self.assertEqual(result["data"]["removed"], 0)
-        result = self.run_refresh(self.items[:1], complete=True)         # 끝까지 받았는데 없음 → 사라짐
-        self.assertEqual(result["data"]["removed"], 1)
+        self.assertEqual(result["data"]["saved"], 2)                     # 지우지 않고 전날 2건 유지
+        self.assertEqual(result["data"]["kept_sources"], ["온통청년"])
 
     def test_no_store_returns_failed(self):
         listed = collector_agent.collect("", {"region": None})
         self.assertEqual(listed["status"], "failed")
-
-
-class SchedulerTest(unittest.TestCase):
-    """매일 밤 12시(한국 시간) 실행 시각 계산."""
-
-    def kst(self, *args):
-        from datetime import datetime
-        return datetime(*args, tzinfo=schema.KST)
-
-    def test_next_run_is_midnight(self):
-        self.assertEqual(scheduler.next_run(self.kst(2026, 11, 11, 15, 30)), self.kst(2026, 11, 12, 0, 0))
-        self.assertEqual(scheduler.next_run(self.kst(2026, 11, 11, 23, 59)), self.kst(2026, 11, 12, 0, 0))
-        self.assertEqual(scheduler.next_run(self.kst(2026, 11, 12, 0, 0)), self.kst(2026, 11, 13, 0, 0))   # 막 실행한 직후
-        self.assertEqual(scheduler.next_run(self.kst(2026, 12, 31, 9, 0)), self.kst(2027, 1, 1, 0, 0))      # 연말
-
-    def test_base_date_is_korean_time(self):
-        self.assertRegex(schema.base_date(), r"^\d{4}-\d{2}-\d{2}$")
 
 
 class YouthCodesTest(unittest.TestCase):
@@ -301,6 +285,94 @@ class YouthCodesTest(unittest.TestCase):
         self.assertEqual(final["employment"], ["미취업자", "단기근로자"])
         self.assertEqual(final["major"], ["공학계열"])
         self.assertNotIn("age_min", final["missing_fields"])       # 연령 제한 없음(N)이면 누락 아님
+
+
+class FakeSupabase:
+    """Supabase 대신 쓰는 메모리 DB (upsert / delete.neq / select.order.range / insert / limit)."""
+
+    def __init__(self):
+        self.tables = {}
+
+    def table(self, name):
+        return FakeQuery(self.tables.setdefault(name, []))
+
+
+class FakeQuery:
+    def __init__(self, rows):
+        self.rows, self.op, self.payload, self.filters = rows, None, None, []
+        self.sort, self.desc, self.window, self.cap = None, False, None, None
+
+    def upsert(self, rows, on_conflict):
+        self.op, self.payload, self.key = "upsert", rows, on_conflict
+        return self
+
+    def insert(self, row):
+        self.op, self.payload = "insert", row
+        return self
+
+    def delete(self):
+        self.op = "delete"
+        return self
+
+    def select(self, _):
+        self.op = "select"
+        return self
+
+    def neq(self, column, value):
+        self.filters.append((column, value))
+        return self
+
+    def order(self, column, desc=False):
+        self.sort, self.desc = column, desc
+        return self
+
+    def range(self, start, end):
+        self.window = (start, end)
+        return self
+
+    def limit(self, count):
+        self.cap = count
+        return self
+
+    def execute(self):
+        if self.op == "upsert":
+            for row in self.payload:
+                self.rows[:] = [r for r in self.rows if r[self.key] != row[self.key]] + [dict(row)]
+        elif self.op == "insert":
+            self.rows.append(dict(self.payload))
+        elif self.op == "delete":
+            for column, value in self.filters:
+                self.rows[:] = [r for r in self.rows if r.get(column) == value]
+        data = sorted(self.rows, key=lambda r: str(r.get(self.sort)), reverse=self.desc) if self.sort else list(self.rows)
+        if self.window:
+            data = data[self.window[0]:self.window[1] + 1]
+        if self.cap:
+            data = data[:self.cap]
+        return NS(data=data)
+
+
+class DbBackendTest(unittest.TestCase):
+    """STORE_BACKEND=supabase: 전체 교체 저장과 읽기 (가짜 DB 로 확인)."""
+
+    def setUp(self):
+        os.environ["STORE_BACKEND"] = "supabase"
+        policy_store._client = FakeSupabase()
+
+    def tearDown(self):
+        os.environ.pop("STORE_BACKEND", None)
+        policy_store._client = None
+
+    def store(self, stamp, ids):
+        return {"updated_at": stamp, "base_date": stamp[:10], "mode": "전체 교체", "sources": {"온통청년": {"count": len(ids)}},
+                "policies": [{"policy_id": pid, "title": pid, "source": "온통청년", "raw_text": "r", "summary": None} for pid in ids]}
+
+    def test_full_replace_in_db(self):
+        policy_store.save_store(self.store("2026-11-12T00:00:01+09:00", ["A", "B"]))
+        policy_store.save_store(self.store("2026-11-13T00:00:01+09:00", ["A", "C"]))
+        loaded = policy_store.load_store()
+        self.assertEqual(sorted(p["policy_id"] for p in loaded["policies"]), ["A", "C"])   # B 는 삭제
+        self.assertEqual(loaded["updated_at"], "2026-11-13T00:00:01+09:00")
+        self.assertNotIn("refreshed_at", loaded["policies"][0])
 
 
 if __name__ == "__main__":

@@ -1,19 +1,21 @@
 """수집 트리거 · 수집+정제 에이전트 (담당: 이가영)
 
-매일 밤 12시(한국 시간)에 실행되어, 키워드와 관계없이 모든 정책을 모아 정제하고 저장소에 저장한다.
-(예약 실행: scheduler.py 또는 Windows 작업 스케줄러 + run_refresh.bat)
+전날 정책을 모두 지우고 오늘 정책을 처음부터 다시 수집·정제해 저장한다.
 
-하는 일
-  1. 온통청년 전체 정책 수집 → 합의 20개 컬럼으로 정제
-  2. 등록된 구청 페이지 전체 수집 → 원문이 어제와 같으면 그대로 사용, 바뀐 페이지만 LLM 으로 정리
-  3. 어제 저장본과 비교 → 새 정책 / 바뀐 정책 / 그대로인 정책 / 사라진 정책 구분
-     - 그대로인 정책은 기존 요약 유지, 새·바뀐 정책은 summary 를 비워 '요약 필요'로 표시
-  4. 마감 여부를 오늘 기준일로 다시 판정하고 저장
+예약 실행은 오케스트레이터(김서영)가 담당한다.
+  - 오케스트레이터가 매일 00:00(한국 시간)에 refresh() 를 한 번 호출한다.
+  - 재시도·타임아웃·실행 기록도 오케스트레이터가 응답(status)을 보고 처리한다.
+  - 이 파일은 시간을 재거나 반복 실행하지 않는다.
 
-안전장치
-  - 온통청년 수집이 중간에 막히면(403 등) 어제 온통청년 정책을 지우지 않고 유지
-  - 구청 페이지 수집에 실패하면 그 페이지의 어제 정책을 유지
-  - 저장은 한 번에 교체해서, 중간에 끊겨도 기존 저장본이 깨지지 않음
+방식: 전체 교체
+  - 전날 정책과 비교하지 않는다. 내용이 같더라도 오늘 새로 가져온 정책으로 저장한다.
+  - 요약(summary)도 비운 상태로 저장된다. 요약은 검색될 때 요약 에이전트가 다시 만든다.
+  - 구청 페이지도 매일 LLM 으로 다시 정리한다.
+
+안전장치 (교체 시점)
+  - 오늘 수집을 모두 마친 뒤에 한 번에 교체한다. 수집 도중에는 전날 정책이 그대로 보인다.
+  - 어떤 출처의 수집이 실패하거나 중간에 막히면(403 등), 그 출처만 전날 정책을 유지하고 기록에 남긴다.
+    (지우고 나서 못 가져오면 사용자 화면에 정책이 0건이 되기 때문)
 
 실행 (프로젝트 최상위 폴더에서):
   python -X utf8 -m src.agents_gayeong.refresh              # 온통청년 새로 받기 + 구청 수집
@@ -35,8 +37,14 @@ LOCAL = eunpyeong_source.SOURCE_NAME
 
 
 def refresh(client=None, on_progress=None, fetch_youth=True):
-    """수집 트리거 입구 함수. 반환 형식은 다른 에이전트와 같은 응답 틀을 따른다.
-    data: {"saved", "new", "changed", "unchanged", "removed", "needs_summary", "sources"}
+    """수집 트리거 입구 함수 (오케스트레이터가 매일 00:00 에 호출). 다른 에이전트와 같은 응답 틀을 따른다.
+
+    client      : OpenAI 클라이언트 (테스트용, 보통은 넘기지 않음)
+    on_progress : 진행 문구를 받을 함수 (선택)
+    fetch_youth : True 면 온통청년을 새로 받음, False 면 기존 캐시 사용 (개발 확인용)
+
+    반환 status: success (저장 완료, 일부 출처는 전날 유지일 수 있음) / failed (저장할 정책이 없음)
+    data: {"saved", "replaced_sources", "kept_sources", "needs_summary", "sources"}
     """
     def report(stage, message):
         print(f"  [갱신] {message}")
@@ -46,106 +54,85 @@ def refresh(client=None, on_progress=None, fetch_youth=True):
             except Exception:
                 pass
 
-    now = datetime.now(schema.KST).isoformat(timespec="seconds")   # 한국 시간으로 기록
-    old = policy_store.load_store()
-    old_by_id = {p["policy_id"]: p for p in old.get("policies", [])}
-    old_meta = old.get("meta", {})
-    collected, source_keys, sources = {}, {}, {}
+    now = datetime.now(schema.KST).isoformat(timespec="seconds")
+    yesterday = policy_store.load_store()
+    yesterday_by_source = {}
+    for policy in yesterday.get("policies", []):
+        yesterday_by_source.setdefault(policy.get("source"), []).append(policy)
 
-    # 1. 온통청년 ------------------------------------------------------
+    today, sources = [], {}
+
+    # 1. 온통청년: 전체를 새로 받아 정제 ------------------------------------
     report("youth_start", "온통청년 정책을 받는 중입니다." if fetch_youth else "온통청년 캐시를 불러오는 중입니다.")
-    youth_complete = False
     try:
         if fetch_youth:
-            raw, youth_complete, reason = youth_source.fetch_all()
+            raw, complete, reason = youth_source.fetch_all()
             youth_source.save_cache(raw)
         else:
-            raw, youth_complete, reason = youth_source.load_cache(), True, "기존 캐시 사용"
-        for item in raw:
-            policy = schema.finalize(youth_source.to_common(item))
-            collected[policy["policy_id"]] = policy
-        sources[YOUTH] = {"count": len(raw), "complete": youth_complete, "note": reason}
-        report("youth_done", f"온통청년 {len(raw)}건 정제 완료" + ("" if youth_complete else " (중간에 중단되어 기존 정책 유지)"))
+            raw, complete, reason = youth_source.load_cache(), True, "기존 캐시 사용"
+        if complete:
+            today += [schema.finalize(youth_source.to_common(item)) for item in raw]
+            sources[YOUTH] = {"count": len(raw), "replaced": True, "note": reason or "전체 수집"}
+            report("youth_done", f"온통청년 {len(raw)}건 새로 정제 완료")
+        else:
+            kept = yesterday_by_source.get(YOUTH, [])
+            today += kept
+            sources[YOUTH] = {"count": len(kept), "replaced": False,
+                              "note": f"{reason} · 끝까지 받지 못해 전날 {len(kept)}건 유지"}
+            report("youth_kept", f"온통청년 수집이 중간에 멈춰 전날 정책 {len(kept)}건을 유지합니다.")
     except Exception as error:
-        sources[YOUTH] = {"count": 0, "complete": False, "note": f"수집 실패: {error}"}
-        report("youth_failed", "온통청년 수집에 실패해 기존 정책을 유지합니다.")
+        kept = yesterday_by_source.get(YOUTH, [])
+        today += kept
+        sources[YOUTH] = {"count": len(kept), "replaced": False, "note": f"수집 실패: {error} · 전날 {len(kept)}건 유지"}
+        report("youth_failed", f"온통청년 수집에 실패해 전날 정책 {len(kept)}건을 유지합니다.")
 
-    if not youth_complete:      # 끝까지 못 받았으면 어제 정책 중 이번에 못 본 것을 유지
-        for pid, policy in old_by_id.items():
-            if policy.get("source") == YOUTH and pid not in collected:
-                collected[pid] = policy
-
-    # 2. 구청 ----------------------------------------------------------
+    # 2. 구청: 등록 페이지 전체를 새로 읽어 LLM 으로 정리 -------------------------
     pages = eunpyeong_source.EUNPYEONG_PAGES
-    report("local_start", f"{LOCAL} 등록 페이지 {len(pages)}곳을 확인하는 중입니다.")
-    local_ok, local_reused, local_failed = 0, 0, []
+    report("local_start", f"{LOCAL} 등록 페이지 {len(pages)}곳을 새로 정리하는 중입니다.")
+    yesterday_local = {p["policy_id"]: p for p in yesterday_by_source.get(LOCAL, [])}
+    fresh, kept_ids = 0, []
     for page in pages:
         pid = eunpyeong_source.page_id(page["url"])
         try:
             fetched = eunpyeong_source.fetch_page(page)
-            key = policy_store.content_hash(fetched["raw_text"] + "|" + " > ".join(fetched["menu_path"])
-                                            + "|v" + eunpyeong_source.EXTRACT_VERSION)
-            if pid in old_by_id and old_meta.get(pid, {}).get("source_key") == key:
-                policy = dict(old_by_id[pid])            # 원문·메뉴가 같으면 LLM 정리 생략
-                local_reused += 1
-            else:
-                if client is None:
-                    from openai import OpenAI
-                    client = OpenAI()
-                fields = eunpyeong_source.extract_fields(fetched["raw_text"], client)
-                policy = eunpyeong_source.to_common(page, fetched, fields)
-            collected[pid] = schema.finalize(policy)
-            source_keys[pid] = key
-            local_ok += 1
+            if client is None:
+                from openai import OpenAI
+                client = OpenAI()
+            fields = eunpyeong_source.extract_fields(fetched["raw_text"], client)
+            today.append(schema.finalize(eunpyeong_source.to_common(page, fetched, fields)))
+            fresh += 1
         except Exception as error:
-            local_failed.append(page["url"])
-            if pid in old_by_id:
-                collected[pid] = old_by_id[pid]          # 실패하면 어제 정책 유지
             print(f"  [갱신] {LOCAL} 수집 실패: {page['url']} ({error})")
-    sources[LOCAL] = {"count": local_ok, "complete": not local_failed,
-                      "note": f"원문 그대로 {local_reused}건 재사용" + (f", 실패 {len(local_failed)}건" if local_failed else "")}
-    report("local_done", f"{LOCAL} {local_ok}건 확인 (변경 없음 {local_reused}건)")
+            if pid in yesterday_local:
+                today.append(yesterday_local[pid])          # 이 페이지만 전날 정책 유지
+                kept_ids.append(pid)
+    sources[LOCAL] = {"count": fresh + len(kept_ids), "replaced": not kept_ids,
+                      "note": f"새로 정리 {fresh}건" + (f", 실패해 전날 유지 {len(kept_ids)}건" if kept_ids else "")}
+    report("local_done", f"{LOCAL} {fresh}건 새로 정리" + (f" (실패 {len(kept_ids)}건은 전날 유지)" if kept_ids else ""))
 
-    # 3. 어제와 비교 · 요약 유지 여부 ---------------------------------------
-    report("compare", "어제 저장본과 비교하는 중입니다.")
-    meta, counts = {}, {"new": 0, "changed": 0, "unchanged": 0}
-    for pid, policy in collected.items():
-        digest = policy_store.content_hash(policy.get("raw_text"))
-        before = old_meta.get(pid, {})
-        if pid not in old_by_id:
-            policy["summary"] = None
-            counts["new"] += 1
-        elif before.get("hash") != digest:
-            policy["summary"] = None                    # 내용이 바뀌면 요약 다시 필요
-            counts["changed"] += 1
-        else:
-            policy["summary"] = old_by_id[pid].get("summary")
-            counts["unchanged"] += 1
-        meta[pid] = {
-            "hash": digest,
-            "source_key": source_keys.get(pid, before.get("source_key")),
-            "first_seen": before.get("first_seen", now),
-            # 이번에 실제로 다시 확인한 정책만 last_seen 갱신 (수집이 막혀 어제 것을 유지한 정책은 그대로)
-            "last_seen": now if (pid not in old_by_id or policy is not old_by_id[pid]) else before.get("last_seen", now),
-        }
-    removed = sorted(pid for pid in old_by_id if pid not in collected)
+    # 3. 전체 교체 저장 ---------------------------------------------------------
+    unique = {}
+    for policy in today:
+        if sources.get(policy.get("source"), {}).get("replaced"):
+            policy["summary"] = None                          # 새로 가져온 정책은 요약도 새로
+        unique[policy["policy_id"]] = policy                  # policy_id 기준 중복 제거
+    policies = sorted(unique.values(), key=lambda p: (p["source"], p["policy_id"]))
+    store = {"updated_at": now, "base_date": schema.base_date(), "mode": "전체 교체",
+             "sources": sources, "policies": policies}
+    policy_store.save_store(store)                            # 전날 저장본을 한 번에 교체
 
-    # 4. 저장 ----------------------------------------------------------
-    policies = sorted(collected.values(), key=lambda p: (p["source"], p["policy_id"]))
-    store = {"updated_at": now, "base_date": schema.base_date(), "sources": sources,
-             "policies": policies, "meta": meta}
-    policy_store.save_store(store)
-    waiting = len(policy_store.needs_summary(policies))
-    report("done", f"저장 완료: 전체 {len(policies)}건 (새 정책 {counts['new']} · 변경 {counts['changed']} · "
-                   f"그대로 {counts['unchanged']} · 사라짐 {len(removed)}) · 요약 필요 {waiting}건")
+    replaced = [name for name, info in sources.items() if info["replaced"]]
+    kept = [name for name, info in sources.items() if not info["replaced"]]
+    report("done", f"저장 완료: 전체 {len(policies)}건으로 교체"
+                   + (f" · 전날 유지 출처: {', '.join(kept)}" if kept else ""))
 
-    failed_all = all(info["count"] == 0 for info in sources.values()) and not policies
+    failed_all = not policies
     return {
         "agent": "collector",
         "status": "failed" if failed_all else "success",
-        "data": {"saved": len(policies), **counts, "removed": len(removed),
-                 "needs_summary": waiting, "sources": sources},
-        "message": "수집 갱신에 실패했습니다." if failed_all else f"정책 {len(policies)}건을 저장했습니다.",
+        "data": {"saved": len(policies), "replaced_sources": replaced, "kept_sources": kept,
+                 "needs_summary": len(policy_store.needs_summary(policies)), "sources": sources},
+        "message": "수집 갱신에 실패했습니다." if failed_all else f"정책 {len(policies)}건으로 교체했습니다.",
         "searched_sources": list(sources),
     }
 
@@ -155,5 +142,5 @@ if __name__ == "__main__":
     print()
     print(f"상태: {result['status']} · {result['message']}")
     for name, info in result["data"]["sources"].items():
-        print(f"  - {name}: {info['count']}건 · 끝까지 수집: {info['complete']} · {info['note']}")
+        print(f"  - {name}: {info['count']}건 · {'오늘 것으로 교체' if info['replaced'] else '전날 유지'} · {info['note']}")
     print(f"저장 위치: {os.path.abspath(policy_store.STORE_PATH)}")

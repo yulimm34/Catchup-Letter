@@ -32,7 +32,6 @@ MODEL = os.getenv("OPENAI_MODEL", "gpt-4o-mini")
 HEADERS = {"User-Agent": "Mozilla/5.0 (CatchupLetter student project)"}
 
 SOURCE_NAME = "은평구청"
-EXTRACT_VERSION = "2"   # 원문 정리 규칙(EXTRACT_PROMPT)을 바꾸면 올림 → 다음 갱신 때 모든 페이지를 다시 정리
 DEFAULT_REGION = "서울특별시 은평구"     # 구청 사업이므로 원문에 지역이 없을 때 쓰는 기본값
 HINT_SIDO = "서울특별시"                 # '은평구' 같은 약칭을 정식 명칭으로 바꿀 때 참고
 

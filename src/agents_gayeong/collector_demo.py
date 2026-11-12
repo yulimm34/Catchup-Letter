@@ -110,7 +110,7 @@ profile = {"region": region, "age": age, "marital": marital, "employment": emplo
 st.title("🔎 수집+정제 에이전트 테스트")
 saved = policy_store.load_store()
 if saved["updated_at"]:
-    info = " · ".join(f"{name} {v['count']}건{'' if v['complete'] else ' (일부)'}" for name, v in saved["sources"].items())
+    info = " · ".join(f"{name} {v['count']}건{'' if v.get('replaced', True) else ' (전날 유지)'}" for name, v in saved["sources"].items())
     st.caption(f"저장소 기준: {saved['updated_at']} · 마감 기준일 {saved['base_date']} · {info} · 전체 {len(saved['policies'])}건")
 else:
     st.warning("저장된 정책이 없습니다. '수집 갱신 실행' 탭에서 먼저 실행하세요.")
@@ -150,21 +150,19 @@ with tab_list:
 
 with tab_refresh:
     st.subheader("수집 트리거 직접 실행")
-    st.caption("실제 서비스에서는 매일 밤 12시(한국 시간)에 자동 실행됩니다. 여기서는 확인을 위해 직접 실행합니다.")
+    st.caption("실제 서비스에서는 매일 밤 12시(한국 시간)에 전날 정책을 지우고 새로 가져옵니다. 여기서는 확인을 위해 직접 실행합니다.")
     fetch_youth = st.checkbox("온통청년 새로 받기 (몇 분 걸리고 API 요청이 많음 · 끄면 기존 캐시 사용)", value=False)
     if st.button("수집 갱신 실행", type="primary"):
         with st.status("수집 갱신 중입니다...", expanded=True) as box:
             result = refresh.refresh(fetch_youth=fetch_youth, on_progress=lambda p: box.write(p["message"]))
             box.update(label="갱신 완료", state="error" if result["status"] == "failed" else "complete")
         d = result["data"]
-        m1, m2, m3, m4, m5 = st.columns(5)
-        m1.metric("전체", d["saved"])
-        m2.metric("새 정책", d["new"])
-        m3.metric("변경", d["changed"])
-        m4.metric("사라짐", d["removed"])
-        m5.metric("요약 필요", d["needs_summary"])
+        m1, m2 = st.columns(2)
+        m1.metric("저장된 정책 (전체 교체)", d["saved"])
+        m2.metric("요약 필요", d["needs_summary"])
         for name, info in d["sources"].items():
-            st.write(f"- **{name}**: {info['count']}건 · 끝까지 수집 {info['complete']} · {info['note']}")
+            state = "오늘 것으로 교체" if info["replaced"] else "전날 유지"
+            st.write(f"- **{name}**: {info['count']}건 · {state} · {info['note']}")
         st.info("새로 고침(F5)하면 다른 탭에 갱신된 저장소가 반영됩니다.")
 
 # ---------------------------------------------------------------
