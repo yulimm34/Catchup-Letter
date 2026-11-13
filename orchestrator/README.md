@@ -30,7 +30,7 @@ python -m playwright install chromium   # 소식지 이미지 생성용 (몇 분
 | 항목 | 설명 |
 | --- | --- |
 | `OPENAI_API_KEY` | 수집·요약·매칭 에이전트가 쓴다 |
-| `YOUTH_API_KEY` | 온통청년 공공데이터 키 (이름은 `src/youth_api.py` 확인) |
+| `YOUTH_POLICY_API_KEY` | 온통청년 공공데이터 키 (이름은 `src/youth_api.py` 확인) |
 | `STORE_BACKEND` | `db` 면 Supabase, 없거나 `file` 이면 `data/` 아래 파일 |
 | `SUPABASE_URL`, `SUPABASE_KEY` | `STORE_BACKEND=db` 일 때 필요 |
 | `MAIL_ADDRESS`, `MAIL_APP_PASSWORD` | 실제 발송할 때만 필요 |
