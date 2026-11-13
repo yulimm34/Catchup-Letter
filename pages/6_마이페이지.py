@@ -6,6 +6,20 @@ from pathlib import Path
 import streamlit as st
 
 from src.navbar import render_navbar
+from src.user_preferences import (
+    get_current_user_id,
+    get_user_preferences,
+    save_user_preferences,
+)
+from src.supabase_client import get_supabase
+
+from src.newsletter_preferences import (
+    get_newsletter_preferences,
+    save_newsletter_preferences,
+    DEFAULT_NEWSLETTER_SETTINGS,
+)
+
+
 from src.database import get_policies
 from src.scrap_store import (
     is_logged_in,
@@ -1654,45 +1668,990 @@ with st.container(key="catchup_mypage"):
                     calendar_policies
                 )
 
+
     # 8. 소식지 설정
     elif st.session_state["mypage_tab"] == "소식지 설정":
 
+        # CATCHUP_NEWSLETTER_CONNECTED_V1
+
         st.html("""
-        <div class="mypage-card mypage-setting-panel">
+        <style>
+        /* 소식지 카드 */
+        [class*="st-key-newsletter_card_"] {
+            background: #FFFFFF !important;
+            border: 1px solid #F1E8EA !important;
+            border-radius: 18px !important;
+            padding: 23px !important;
+            margin-bottom: 15px !important;
+            box-shadow: 0 5px 20px rgba(40,20,20,.035);
+        }
 
-            <h3>✉ 소식지 설정</h3>
+        .newsletter-heading {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            color: #232323;
+            font-size: 20px;
+            font-weight: 900;
+            margin-bottom: 7px;
+        }
 
-            <p>
-                나에게 맞는 청년정책 소식지를<br>
-                받아볼 수 있도록 설정하는 공간입니다.
-            </p>
+        .newsletter-heading-icon {
+            color: #F02631;
+            font-size: 22px;
+        }
 
-            <div class="mypage-setting-placeholder">
-                메일 발송 에이전트 연결 후<br>
-                수신 주기, 관심분야, 구독 상태 등을
-                설정할 수 있습니다.
-            </div>
+        .newsletter-desc {
+            color: #777777;
+            font-size: 12px;
+            margin-bottom: 15px;
+            line-height: 1.7;
+        }
 
-        </div>
+        .newsletter-detail {
+            color: #777777;
+            font-size: 12px;
+            line-height: 1.7;
+            margin-top: 5px;
+        }
+
+        /* 선택 위젯의 포인트 색상 */
+        [class*="st-key-newsletter_card_"] {
+            accent-color: #EF1420;
+        }
+
+        /* 저장 버튼 */
+        .st-key-newsletter_save button {
+            background: #EF1420 !important;
+            border: 1px solid #EF1420 !important;
+            border-radius: 10px !important;
+            min-height: 46px !important;
+            width: 100% !important;
+        }
+
+        .st-key-newsletter_save button p {
+            color: #FFFFFF !important;
+            -webkit-text-fill-color: #FFFFFF !important;
+            font-weight: 850 !important;
+        }
+
+        /* 초기화 버튼 */
+        .st-key-newsletter_reset button {
+            background: #FFFFFF !important;
+            border: 1px solid #DADADA !important;
+            border-radius: 10px !important;
+            min-height: 46px !important;
+            width: 100% !important;
+        }
+
+        .st-key-newsletter_reset button p {
+            color: #252525 !important;
+            -webkit-text-fill-color: #252525 !important;
+            font-weight: 800 !important;
+        }
+
+        /* CATCHUP_NEWSLETTER_TEXT_FIX_V1 */
+
+        /* 라디오 버튼 선택지 글씨 */
+        [class*="st-key-newsletter_card_"]
+        [data-testid="stRadio"] label p {
+            color: #252525 !important;
+            -webkit-text-fill-color: #252525 !important;
+            opacity: 1 !important;
+            font-weight: 650 !important;
+        }
+
+        /* 라디오 버튼 내부 전체 텍스트 */
+        [class*="st-key-newsletter_card_"]
+        [data-testid="stRadio"] label span {
+            color: #252525 !important;
+            -webkit-text-fill-color: #252525 !important;
+            opacity: 1 !important;
+        }
+
+        /* 체크박스 글씨 */
+        [class*="st-key-newsletter_card_"]
+        [data-testid="stCheckbox"] label p {
+            color: #252525 !important;
+            -webkit-text-fill-color: #252525 !important;
+            opacity: 1 !important;
+            font-weight: 650 !important;
+        }
+
+        /* 비활성화되지 않은 옵션 가독성 */
+        [class*="st-key-newsletter_card_"]
+        [role="radiogroup"] label {
+            opacity: 1 !important;
+        }
+
+        </style>
         """)
+
+        # ------------------------------------
+        # 로그인 확인
+        # ------------------------------------
+
+        if not is_logged_in():
+            st.warning(
+                "소식지 설정은 로그인 후 이용할 수 있습니다."
+            )
+
+        else:
+            user_id = get_current_user_id()
+
+            if not user_id:
+                st.error(
+                    "로그인 정보를 확인할 수 없습니다. "
+                    "다시 로그인해 주세요."
+                )
+                st.stop()
+
+            # --------------------------------
+            # Supabase 설정 불러오기
+            # --------------------------------
+
+            try:
+                saved_settings = (
+                    get_newsletter_preferences()
+                )
+
+            except Exception as error:
+                st.error(
+                    "소식지 설정을 불러오지 못했습니다."
+                )
+                st.caption(str(error))
+                st.stop()
+
+            # --------------------------------
+            # 사용자별 세션 초기화
+            # --------------------------------
+
+            session_owner = (
+                st.session_state.get(
+                    "newsletter_settings_owner"
+                )
+            )
+
+            if session_owner != user_id:
+
+                # 다른 회원이 로그인했으면
+                # 이전 회원의 입력값을 제거한다.
+                for key in [
+                    "newsletter_frequency",
+                    "newsletter_type",
+                    "newsletter_time",
+                    "newsletter_refused",
+                ]:
+                    st.session_state.pop(
+                        key,
+                        None,
+                    )
+
+                st.session_state[
+                    "newsletter_settings_owner"
+                ] = user_id
+
+            # 저장된 값으로 기본 입력값 설정
+            session_defaults = {
+                "newsletter_frequency": (
+                    saved_settings["frequency"]
+                ),
+                "newsletter_type": (
+                    saved_settings["newsletter_type"]
+                ),
+                "newsletter_time": (
+                    saved_settings["delivery_time"]
+                ),
+                "newsletter_refused": (
+                    not saved_settings["email_enabled"]
+                ),
+            }
+
+            for key, value in session_defaults.items():
+                if key not in st.session_state:
+                    st.session_state[key] = value
+
+            # --------------------------------
+            # 초기화 함수
+            # --------------------------------
+
+            def reset_newsletter_draft():
+                """
+                화면 입력값만 기본값으로 초기화한다.
+
+                실제 DB 설정은 '설정 저장'을
+                눌렀을 때만 변경한다.
+                """
+
+                defaults = (
+                    DEFAULT_NEWSLETTER_SETTINGS
+                )
+
+                st.session_state[
+                    "newsletter_frequency"
+                ] = defaults["frequency"]
+
+                st.session_state[
+                    "newsletter_type"
+                ] = defaults["newsletter_type"]
+
+                st.session_state[
+                    "newsletter_time"
+                ] = defaults["delivery_time"]
+
+                st.session_state[
+                    "newsletter_refused"
+                ] = not defaults["email_enabled"]
+
+            # --------------------------------
+            # 설정 입력 폼
+            # --------------------------------
+
+            with st.form(
+                key="newsletter_settings_form",
+                border=False,
+            ):
+
+                # 1. 발송 주기
+                with st.container(
+                    key="newsletter_card_frequency"
+                ):
+
+                    st.html("""
+                    <div class="newsletter-heading">
+                        <span class="newsletter-heading-icon">
+                            ▦
+                        </span>
+                        소식지 주기 설정
+                    </div>
+
+                    <div class="newsletter-desc">
+                        맞춤 정책 소식지를 받아보는
+                        주기를 선택해 주세요.
+                    </div>
+                    """)
+
+                    st.radio(
+                        "발송 주기",
+                        options=[
+                            "monthly",
+                            "biweekly",
+                        ],
+                        format_func=lambda value: {
+                            "monthly":
+                                "1달에 1번 (매월 1일)",
+                            "biweekly":
+                                "월 2회 (매월 1일, 15일)",
+                        }[value],
+                        key="newsletter_frequency",
+                        label_visibility="collapsed",
+                    )
+
+                # 2. 소식지 유형
+                with st.container(
+                    key="newsletter_card_type"
+                ):
+
+                    st.html("""
+                    <div class="newsletter-heading">
+                        <span class="newsletter-heading-icon">
+                            ◈
+                        </span>
+                        소식지 유형 선택
+                    </div>
+
+                    <div class="newsletter-desc">
+                        받아볼 소식지의 구성 형태를
+                        선택해 주세요.
+                    </div>
+                    """)
+
+                    st.radio(
+                        "소식지 유형",
+                        options=[
+                            "detailed",
+                            "simple",
+                        ],
+                        format_func=lambda value: {
+                            "detailed":
+                                "소식지 1안 · 상세형",
+                            "simple":
+                                "소식지 2안 · 간결형",
+                        }[value],
+                        key="newsletter_type",
+                        horizontal=True,
+                        label_visibility="collapsed",
+                    )
+
+                    st.html("""
+                    <div class="newsletter-detail">
+                        <b>상세형</b>:
+                        정책 요약, 지원 내용,
+                        신청 정보 등을 자세히 안내합니다.
+                        <br>
+                        <b>간결형</b>:
+                        핵심 정책 정보를 간단하게
+                        확인할 수 있습니다.
+                    </div>
+                    """)
+
+                # 3. 수신 시간
+                with st.container(
+                    key="newsletter_card_time"
+                ):
+
+                    st.html("""
+                    <div class="newsletter-heading">
+                        <span class="newsletter-heading-icon">
+                            ◷
+                        </span>
+                        수신 시간 설정
+                    </div>
+
+                    <div class="newsletter-desc">
+                        소식지를 받아볼 시간을
+                        선택해 주세요.
+                    </div>
+                    """)
+
+                    st.radio(
+                        "수신 시간",
+                        options=[
+                            "08:00",
+                            "17:00",
+                        ],
+                        format_func=lambda value: {
+                            "08:00": "오전 8시",
+                            "17:00": "오후 5시",
+                        }[value],
+                        key="newsletter_time",
+                        horizontal=True,
+                        label_visibility="collapsed",
+                    )
+
+                    st.caption(
+                        "발송 시간은 한국 시간 기준으로 "
+                        "설정할 예정입니다."
+                    )
+
+                # 4. 수신 거부
+                with st.container(
+                    key="newsletter_card_refuse"
+                ):
+
+                    st.html("""
+                    <div class="newsletter-heading">
+                        <span class="newsletter-heading-icon">
+                            ♧
+                        </span>
+                        수신 거부 설정
+                    </div>
+
+                    <div class="newsletter-desc">
+                        소식지 수신 여부를
+                        설정할 수 있어요.
+                    </div>
+                    """)
+
+                    st.checkbox(
+                        "소식지 수신 거부",
+                        key="newsletter_refused",
+                    )
+
+                    st.caption(
+                        "수신 거부를 해제하고 설정을 "
+                        "저장하면 이메일 수신에 동의합니다. "
+                        "수신 거부가 선택되어 있으면 "
+                        "소식지가 발송되지 않습니다."
+                    )
+
+                # 5. 하단 버튼
+                reset_col, save_col = st.columns(
+                    2,
+                    gap="small",
+                )
+
+                with reset_col:
+                    with st.container(
+                        key="newsletter_reset"
+                    ):
+                        reset_clicked = (
+                            st.form_submit_button(
+                                "초기화",
+                                use_container_width=True,
+                                on_click=(
+                                    reset_newsletter_draft
+                                ),
+                            )
+                        )
+
+                with save_col:
+                    with st.container(
+                        key="newsletter_save"
+                    ):
+                        save_clicked = (
+                            st.form_submit_button(
+                                "설정 저장",
+                                use_container_width=True,
+                            )
+                        )
+
+            # --------------------------------
+            # 초기화 안내
+            # --------------------------------
+
+            if reset_clicked:
+                st.info(
+                    "입력값을 기본값으로 초기화했습니다. "
+                    "Supabase에도 반영하려면 "
+                    "'설정 저장'을 눌러 주세요."
+                )
+
+            # --------------------------------
+            # Supabase 설정 저장
+            # --------------------------------
+
+            if save_clicked:
+
+                try:
+                    values = {
+                        "frequency": (
+                            st.session_state[
+                                "newsletter_frequency"
+                            ]
+                        ),
+                        "newsletter_type": (
+                            st.session_state[
+                                "newsletter_type"
+                            ]
+                        ),
+                        "delivery_time": (
+                            st.session_state[
+                                "newsletter_time"
+                            ]
+                        ),
+                        "email_enabled": (
+                            not st.session_state[
+                                "newsletter_refused"
+                            ]
+                        ),
+                    }
+
+                    save_newsletter_preferences(
+                        values
+                    )
+
+                    st.success(
+                        "소식지 설정이 저장되었습니다."
+                    )
+
+                except Exception as error:
+                    st.error(
+                        "소식지 설정 저장에 실패했습니다."
+                    )
+                    st.caption(str(error))
+
 
     # 9. 개인정보 설정
+
     elif st.session_state["mypage_tab"] == "개인정보 설정":
 
+        # --------------------------------------------
+        # 개인정보 설정 전용 디자인
+        # --------------------------------------------
+
         st.html("""
-        <div class="mypage-card mypage-setting-panel">
+        <style>
+        .mypref-heading {
+            color: #222222;
+            font-size: 21px;
+            font-weight: 900;
+            margin-bottom: 7px;
+        }
 
-            <h3>⚙ 개인정보 설정</h3>
+        .mypref-description {
+            color: #777777;
+            font-size: 13px;
+            margin-bottom: 18px;
+        }
 
-            <p>
-                회원정보를 확인하고 수정하는 공간입니다.
-            </p>
+        .mypref-section-title {
+            font-size: 16px;
+            font-weight: 850;
+            color: #252525;
+            margin: 14px 0 7px;
+        }
 
-            <div class="mypage-setting-placeholder">
-                Supabase 회원 프로필을 연결하여<br>
-                이름, 연락처, 관심분야 등을
-                관리할 예정입니다.
-            </div>
+        .mypref-divider {
+            height: 1px;
+            background: #F0E9EA;
+            margin: 18px 0;
+        }
 
-        </div>
+        [class*="st-key-mypref_panel_"] {
+            background: #FFFFFF !important;
+            border: 1px solid #F1E8EA !important;
+            border-radius: 19px !important;
+            padding: 22px !important;
+        }
+
+        [class*="st-key-mypref_panel_"]
+        [data-testid="stWidgetLabel"] p {
+            color: #252525 !important;
+            font-weight: 800 !important;
+        }
+
+        [class*="st-key-mypref_panel_"]
+        [data-testid="stTextInput"] input {
+            background: #FFFFFF !important;
+            color: #252525 !important;
+        }
+
+        [class*="st-key-mypref_panel_"]
+        [data-testid="stFormSubmitButton"] button {
+            background: #EF1420 !important;
+            border: none !important;
+            border-radius: 10px !important;
+            min-height: 45px !important;
+        }
+
+        [class*="st-key-mypref_panel_"]
+        [data-testid="stFormSubmitButton"] button p {
+            color: #FFFFFF !important;
+            font-weight: 850 !important;
+        }
+        </style>
         """)
+
+        # --------------------------------------------
+        # 로그인 확인
+        # --------------------------------------------
+
+        if not is_logged_in():
+            st.warning(
+                "개인정보 설정은 로그인 후 이용할 수 있습니다."
+            )
+
+        else:
+            user_id = get_current_user_id()
+
+            if not user_id:
+                st.error(
+                    "로그인 세션을 확인할 수 없습니다. "
+                    "다시 로그인해 주세요."
+                )
+                st.stop()
+
+            # ----------------------------------------
+            # 기존 회원 프로필 조회
+            # ----------------------------------------
+
+            profile = {}
+
+            try:
+                response = (
+                    get_supabase()
+                    .table("profiles")
+                    .select("name, phone, region, interests")
+                    .eq("user_id", user_id)
+                    .limit(1)
+                    .execute()
+                )
+
+                if response.data:
+                    profile = response.data[0]
+
+            except Exception:
+                st.warning(
+                    "기본 회원정보를 불러오지 못했습니다."
+                )
+
+            email = (
+                st.session_state.get("cu_user_email")
+                or ""
+            )
+
+            # ----------------------------------------
+            # 기존 맞춤정책 조건 조회
+            # ----------------------------------------
+
+            try:
+                preferences = get_user_preferences() or {}
+
+            except Exception as error:
+                st.error(
+                    "저장된 맞춤정책 조건을 불러오지 못했습니다."
+                )
+                st.caption(str(error))
+                st.stop()
+
+            # ----------------------------------------
+            # 검색 페이지와 동일한 선택 항목
+            # ----------------------------------------
+
+            region_options = [
+                "전체", "서울", "경기", "인천", "부산",
+                "대구", "대전", "광주", "울산", "세종",
+                "강원", "충북", "충남", "전북", "전남",
+                "경북", "경남", "제주",
+            ]
+
+            marriage_options = [
+                "전체", "미혼", "기혼",
+            ]
+
+            education_options = [
+                "제한없음", "고졸 이하", "고교 재학",
+                "고졸", "대학 재학", "대학 휴학",
+                "대학 졸업", "대학원 재학",
+                "대학원 졸업", "기타",
+            ]
+
+            employment_options = [
+                "제한없음", "재직자", "자영업자",
+                "미취업자", "프리랜서", "일용근로자",
+                "예비창업자", "단기근로자",
+                "농업종사자", "기타",
+            ]
+
+            special_options = [
+                "제한없음", "중소기업", "여성",
+                "기초생활수급자", "한부모가정",
+                "장애인", "농업인", "군인",
+                "지역인재", "기타",
+            ]
+
+            interest_options = [
+                "전체", "일자리", "주거",
+                "교육·자립훈련", "금융·복지·문화",
+                "참여·기타",
+            ]
+
+            # ----------------------------------------
+            # 저장값을 화면용 세션에 불러오기
+            # ----------------------------------------
+
+            key_prefix = "mypref_"
+
+            defaults = {
+                "region": (
+                    preferences.get("region")
+                    or profile.get("region")
+                    or "전체"
+                ),
+                "birthdate": preferences.get("birthdate"),
+                "marital": (
+                    preferences.get("marital")
+                    or "전체"
+                ),
+                "income_min": preferences.get("income_min"),
+                "income_max": preferences.get("income_max"),
+                "education": (
+                    preferences.get("education")
+                    or "제한없음"
+                ),
+                "employment": (
+                    preferences.get("employment")
+                    or ["제한없음"]
+                ),
+                "special": (
+                    preferences.get("special")
+                    or ["제한없음"]
+                ),
+                "interests": (
+                    preferences.get("interests")
+                    or profile.get("interests")
+                    or ["전체"]
+                ),
+            }
+
+            # 다른 계정 로그인 시 이전 입력값 제거
+            owner_key = "mypref_owner"
+
+            if st.session_state.get(owner_key) != user_id:
+                for field in defaults:
+                    st.session_state.pop(
+                        key_prefix + field,
+                        None,
+                    )
+
+                st.session_state[owner_key] = user_id
+
+            for field, value in defaults.items():
+                widget_key = key_prefix + field
+
+                if widget_key not in st.session_state:
+                    if field == "birthdate":
+                        value = (
+                            date.fromisoformat(value)
+                            if isinstance(value, str) and value
+                            else value
+                        )
+
+                    if field in (
+                        "employment", "special", "interests"
+                    ):
+                        if not isinstance(value, list):
+                            value = [str(value)]
+
+                    st.session_state[widget_key] = value
+
+            # 저장값이 현재 선택지와 달라도
+            # 위젯 오류가 나지 않도록 정리
+            for field, options, fallback in [
+                ("region", region_options, "전체"),
+                ("marital", marriage_options, "전체"),
+                ("education", education_options, "제한없음"),
+            ]:
+                widget_key = key_prefix + field
+
+                if st.session_state[widget_key] not in options:
+                    st.session_state[widget_key] = fallback
+
+            for field, options, fallback in [
+                ("employment", employment_options, "제한없음"),
+                ("special", special_options, "제한없음"),
+                ("interests", interest_options, "전체"),
+            ]:
+                widget_key = key_prefix + field
+
+                values = st.session_state[widget_key]
+
+                values = [
+                    item for item in values
+                    if item in options
+                ]
+
+                st.session_state[widget_key] = (
+                    values or [fallback]
+                )
+
+            # ----------------------------------------
+            # 기본 정보 영역
+            # ----------------------------------------
+
+            with st.container(
+                key="mypref_panel_basic"
+            ):
+                st.html("""
+                <div class="mypref-heading">
+                    기본 정보
+                </div>
+                <div class="mypref-description">
+                    현재 계정에 등록된 기본 정보입니다.
+                </div>
+                """)
+
+                st.text_input(
+                    "아이디 (이메일)",
+                    value=email,
+                    disabled=True,
+                )
+
+                basic_left, basic_right = st.columns(2)
+
+                with basic_left:
+                    st.text_input(
+                        "이름 (실명)",
+                        value=profile.get("name") or "",
+                        disabled=True,
+                    )
+
+                with basic_right:
+                    st.text_input(
+                        "핸드폰 번호",
+                        value=profile.get("phone") or "",
+                        disabled=True,
+                    )
+
+                st.caption(
+                    "기본정보 수정과 비밀번호 변경은 "
+                    "다음 단계에서 연결합니다."
+                )
+
+            st.write("")
+
+            # ----------------------------------------
+            # 나의 조건 설정 영역
+            # ----------------------------------------
+
+            with st.container(
+                key="mypref_panel_conditions"
+            ):
+                st.html("""
+                <div class="mypref-heading">
+                    나의 조건 설정
+                </div>
+                <div class="mypref-description">
+                    맞춤정책 추천에 사용할 조건을
+                    저장해 주세요.
+                </div>
+                """)
+
+                with st.form(
+                    key="mypref_profile_form"
+                ):
+                    first, second = st.columns(2)
+
+                    with first:
+                        st.selectbox(
+                            "지역",
+                            region_options,
+                            key="mypref_region",
+                        )
+
+                    with second:
+                        st.selectbox(
+                            "혼인여부",
+                            marriage_options,
+                            key="mypref_marital",
+                        )
+
+                    birth_col, income_col = st.columns(2)
+
+                    with birth_col:
+                        st.date_input(
+                            "생년월일",
+                            value=None,
+                            min_value=date(1970, 1, 1),
+                            max_value=date.today(),
+                            format="YYYY-MM-DD",
+                            key="mypref_birthdate",
+                        )
+
+                    with income_col:
+                        income_left, income_right = (
+                            st.columns(2)
+                        )
+
+                        with income_left:
+                            st.number_input(
+                                "최소 연소득 (만원)",
+                                min_value=0,
+                                max_value=1000000,
+                                value=None,
+                                step=100,
+                                key="mypref_income_min",
+                            )
+
+                        with income_right:
+                            st.number_input(
+                                "최대 연소득 (만원)",
+                                min_value=0,
+                                max_value=1000000,
+                                value=None,
+                                step=100,
+                                key="mypref_income_max",
+                            )
+
+                    st.html(
+                        '<div class="mypref-divider"></div>'
+                    )
+
+                    st.selectbox(
+                        "학력",
+                        education_options,
+                        key="mypref_education",
+                    )
+
+                    st.multiselect(
+                        "취업상태",
+                        employment_options,
+                        key="mypref_employment",
+                    )
+
+                    st.multiselect(
+                        "특화분야",
+                        special_options,
+                        key="mypref_special",
+                    )
+
+                    st.multiselect(
+                        "관심분야",
+                        interest_options,
+                        key="mypref_interests",
+                    )
+
+                    st.caption(
+                        "학력, 취업상태, 특화분야, 관심분야는 "
+                        "맞춤정책 검색 페이지의 선택 항목과 "
+                        "동일한 기준을 사용합니다."
+                    )
+
+                    submitted = st.form_submit_button(
+                        "변경 사항 저장",
+                        use_container_width=True,
+                    )
+
+                # ------------------------------------
+                # Supabase 저장
+                # ------------------------------------
+
+                if submitted:
+
+                    try:
+                        # 제한없음 / 전체는 단독으로 저장
+                        def normalize_choices(
+                            values,
+                            default,
+                        ):
+                            values = list(values or [])
+
+                            if (
+                                default in values
+                                and len(values) > 1
+                            ):
+                                values.remove(default)
+
+                            return values or [default]
+
+                        values = {
+                            "region": st.session_state[
+                                "mypref_region"
+                            ],
+                            "birthdate": st.session_state[
+                                "mypref_birthdate"
+                            ],
+                            "marital": st.session_state[
+                                "mypref_marital"
+                            ],
+                            "income_min": st.session_state[
+                                "mypref_income_min"
+                            ],
+                            "income_max": st.session_state[
+                                "mypref_income_max"
+                            ],
+                            "education": st.session_state[
+                                "mypref_education"
+                            ],
+                            "employment": normalize_choices(
+                                st.session_state[
+                                    "mypref_employment"
+                                ],
+                                "제한없음",
+                            ),
+                            "special": normalize_choices(
+                                st.session_state[
+                                    "mypref_special"
+                                ],
+                                "제한없음",
+                            ),
+                            "interests": normalize_choices(
+                                st.session_state[
+                                    "mypref_interests"
+                                ],
+                                "전체",
+                            ),
+                        }
+
+                        save_user_preferences(values)
+
+                        st.success(
+                            "나의 조건이 저장되었습니다."
+                        )
+
+                    except Exception as error:
+                        st.error(
+                            "조건 저장에 실패했습니다."
+                        )
+                        st.caption(str(error))

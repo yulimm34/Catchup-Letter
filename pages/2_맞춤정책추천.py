@@ -9,6 +9,13 @@ import pandas as pd
 import streamlit as st
 
 from src.database import get_policies
+from src.user_preferences import (
+    save_user_preferences,
+    get_current_user_id,
+    get_user_preferences,
+    preferences_to_search_filters,
+)
+
 from src.application_status import review_application_status
 from src.navbar import render_navbar
 
@@ -972,6 +979,212 @@ for key, value in DEFAULTS.items():
             value.copy() if isinstance(value, list)
             else value
         )
+
+
+# ============================================================
+# Supabase에 저장한 나의 조건 자동 불러오기
+# ============================================================
+
+def sync_saved_policy_preferences():
+    """
+    마이페이지에서 저장한 조건을
+    현재 맞춤정책 검색 필터에 적용한다.
+
+    주의:
+    - DB 조회만 수행한다.
+    - 검색 화면에서 값을 바꿔도 DB에 저장하지 않는다.
+    - 동일한 저장 버전은 반복 적용하지 않는다.
+    """
+
+    try:
+        current_user = get_current_user_id()
+
+    except Exception:
+        current_user = None
+
+    previous_user = st.session_state.get(
+        "policy_preferences_synced_owner"
+    )
+
+    # ----------------------------------------
+    # 로그아웃 또는 다른 사용자 로그인
+    # ----------------------------------------
+
+    if previous_user != current_user:
+
+        # 이전 계정의 필터를 유지하지 않는다.
+        for key, default_value in DEFAULTS.items():
+
+            st.session_state[key] = (
+                default_value.copy()
+                if isinstance(default_value, list)
+                else default_value
+            )
+
+        st.session_state.pop(
+            "policy_submitted_filters",
+            None,
+        )
+
+        st.session_state.pop(
+            "policy_saved_conditions",
+            None,
+        )
+
+        st.session_state[
+            "policy_preferences_synced_owner"
+        ] = current_user
+
+        st.session_state.pop(
+            "policy_preferences_synced_version",
+            None,
+        )
+
+    # 로그아웃 상태는 기본 필터 사용
+    if current_user is None:
+        return
+
+    # ----------------------------------------
+    # 저장된 사용자 조건 조회
+    # ----------------------------------------
+
+    try:
+        preferences = get_user_preferences()
+
+    except Exception:
+        st.warning(
+            "저장된 나의 조건을 불러오지 못했습니다. "
+            "로그인 상태와 DB 연결을 확인해 주세요."
+        )
+        return
+
+    if not preferences:
+        return
+
+    # Supabase 저장 시각으로 변경 여부 확인
+    version = (
+        str(current_user),
+        str(preferences.get("updated_at") or ""),
+    )
+
+    previous_version = st.session_state.get(
+        "policy_preferences_synced_version"
+    )
+
+    # 변경되지 않았다면 사용자가 검색 화면에서
+    # 일시적으로 수정한 필터를 그대로 유지
+    if previous_version == version:
+        return
+
+    # ----------------------------------------
+    # DB 값을 기존 검색 페이지 세션 키로 변환
+    # ----------------------------------------
+
+    saved_filters = preferences_to_search_filters(
+        preferences
+    )
+
+    # 기존 검색 페이지의 선택지와 비교
+    single_options = {
+        "policy_region": REGIONS,
+        "policy_marriage": MARRIAGE_OPTIONS,
+        "policy_education": EDUCATION_OPTIONS,
+    }
+
+    for key, options in single_options.items():
+
+        value = saved_filters.get(key)
+
+        if value in options:
+            st.session_state[key] = value
+
+    # 생년월일
+    birthdate = saved_filters.get(
+        "policy_birthdate"
+    )
+
+    if (
+        birthdate is None
+        or (
+            isinstance(birthdate, date)
+            and date(1970, 1, 1)
+            <= birthdate <= date.today()
+        )
+    ):
+        st.session_state[
+            "policy_birthdate"
+        ] = birthdate
+
+    # 연소득
+    for key in [
+        "policy_income_min_text",
+        "policy_income_max_text",
+    ]:
+        st.session_state[key] = (
+            saved_filters.get(key) or ""
+        )
+
+    # 복수 선택 항목
+    multi_options = {
+        "policy_employment": (
+            EMPLOYMENT_OPTIONS,
+            "제한없음",
+        ),
+        "policy_special": (
+            SPECIAL_OPTIONS,
+            "제한없음",
+        ),
+        "policy_interest": (
+            INTERESTS,
+            "전체",
+        ),
+    }
+
+    for key, (options, default) in multi_options.items():
+
+        values = saved_filters.get(key) or []
+
+        if isinstance(values, str):
+            values = [values]
+
+        valid_values = [
+            value
+            for value in values
+            if value in options
+        ]
+
+        # '전체', '제한없음'과 다른 옵션이
+        # 동시에 선택되지 않도록 정리
+        if (
+            default in valid_values
+            and len(valid_values) > 1
+        ):
+            valid_values.remove(default)
+
+        st.session_state[key] = (
+            valid_values or [default]
+        )
+
+    # 기존에 실행했던 검색 조건은 초기화하여
+    # 새로운 저장 조건이 실제 검색에 반영되도록 한다.
+    st.session_state.pop(
+        "policy_submitted_filters",
+        None,
+    )
+
+    st.session_state[
+        "policy_visible_count"
+    ] = 12
+
+    # 현재 적용한 저장 버전 기록
+    st.session_state[
+        "policy_preferences_synced_version"
+    ] = version
+
+
+# 페이지의 필터 위젯을 만들기 전에 실행
+sync_saved_policy_preferences()
+
 
 # 6. 기존 값 호환
 def parse_birthdate(value):
@@ -1984,28 +2197,95 @@ def build_filters():
     }, None
 
 # 12. 검색 조건 저장
+
 def save_conditions():
+    """
+    SEARCH_PREFERENCES_SUPABASE_SAVE_V1
+
+    기존 검색 조건 저장 버튼을 처리한다.
+
+    로그인 상태:
+        Supabase에 사용자 조건 영구 저장
+
+    로그아웃 상태:
+        기존처럼 세션의 검색 조건만 저장
+    """
+
     filters, error = build_filters()
 
     if error:
         st.session_state["filter_message"] = error
         return
 
+    # 기존 검색 페이지 상태는 유지한다.
+    # DB 저장이 성공한 뒤 최종 확정한다.
+    saved_filters = filters.copy()
+
+    if is_logged_in():
+        try:
+            # 기존 build_filters()의 키 이름을
+            # Supabase 저장 함수의 입력 형식으로 변환
+            values = {
+                "region": filters["region"],
+                "birthdate": filters["birthdate"],
+                "marital": filters["marriage"],
+                "income_min": filters["income_min"],
+                "income_max": filters["income_max"],
+                "education": filters["education"],
+                "employment": filters["employment"],
+                "special": filters["special"],
+                "interests": filters["interests"],
+            }
+
+            result = save_user_preferences(values)
+
+            # 이번에 저장한 버전을 동기화 기록에 반영
+            # 현재 화면의 입력값을 불필요하게 덮어쓰지 않음
+            user_id = get_current_user_id()
+
+            st.session_state[
+                "policy_preferences_synced_owner"
+            ] = user_id
+
+            st.session_state[
+                "policy_preferences_synced_version"
+            ] = (
+                str(user_id),
+                str(result.get("updated_at") or ""),
+            )
+
+            st.session_state["filter_message"] = (
+                "나의 조건이 저장되었습니다. "
+                "마이페이지와 맞춤정책 검색에서 "
+                "동일하게 사용할 수 있어요."
+            )
+
+        except Exception as exc:
+            st.session_state["filter_message"] = (
+                f"조건 저장 실패: {exc}"
+            )
+            return
+
+    else:
+        # 로그인하지 않은 경우 기존 동작 유지
+        st.session_state["filter_message"] = (
+            "현재 검색 조건을 임시 저장했어요. "
+            "계정에 영구 저장하려면 로그인해 주세요."
+        )
+
     st.session_state[
         "policy_submitted_filters"
-    ] = filters.copy()
+    ] = saved_filters
 
     st.session_state[
         "policy_saved_conditions"
-    ] = filters.copy()
+    ] = saved_filters.copy()
 
     st.session_state[
         "policy_visible_count"
     ] = 12
 
-    st.session_state["filter_message"] = (
-        "현재 검색 조건을 저장했어요."
-    )
+
 
 # 13. 스크랩
 
