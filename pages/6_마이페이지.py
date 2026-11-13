@@ -6,12 +6,17 @@ from pathlib import Path
 import streamlit as st
 
 from src.navbar import render_navbar
+from src.database import get_policies
+from src.scrap_store import (
+    is_logged_in,
+    get_saved_ids,
+    remove_saved,
+)
+from html import escape
+from urllib.parse import urlparse
 
 
-# ============================================================
 # 1. 페이지 설정
-# ============================================================
-
 st.set_page_config(
     page_title="마이페이지 | CATCH UP",
     page_icon="💌",
@@ -27,11 +32,7 @@ if CSS_PATH.exists():
         f"<style>{CSS_PATH.read_text(encoding='utf-8')}</style>"
     )
 
-
-# ============================================================
 # 2. 마이페이지 CSS
-# ============================================================
-
 PAGE_CSS = """
 <style>
 
@@ -225,6 +226,77 @@ PAGE_CSS = """
     margin: 0;
 }
 
+
+
+/* 내 정책함 실제 스크랩 목록 */
+
+.st-key-mypage_scrap_box {
+    min-height: 530px;
+    background: #FFFFFF !important;
+    border: 1px solid #F1E8EA !important;
+    border-radius: 19px !important;
+    padding: 21px !important;
+    box-shadow: 0 5px 20px rgba(40,20,20,.035);
+}
+
+.st-key-mypage_saved_item {
+    background: #FFFDFD !important;
+    border: 1px solid #F0E9EA !important;
+    border-radius: 13px !important;
+    padding: 13px !important;
+    margin-bottom: 9px !important;
+}
+
+.saved-policy-category {
+    display: inline-block;
+    padding: 4px 9px;
+    background: #FFF0F2;
+    border-radius: 999px;
+    color: #E9282D;
+    font-size: 11px;
+    font-weight: 800;
+    margin-bottom: 8px;
+}
+
+.saved-policy-title {
+    color: #252525;
+    font-size: 14px;
+    font-weight: 850;
+    line-height: 1.6;
+    overflow-wrap: anywhere;
+    margin-bottom: 7px;
+}
+
+.saved-policy-period {
+    color: #777777;
+    font-size: 12px;
+    line-height: 1.6;
+}
+
+[class*="st-key-mypage_remove_"] button {
+    background: #FFFFFF !important;
+    border: 1px solid #F0C7CB !important;
+    border-radius: 9px !important;
+    box-shadow: none !important;
+    min-height: 34px !important;
+}
+
+[class*="st-key-mypage_remove_"] button p {
+    color: #E9282D !important;
+    font-size: 11px !important;
+    font-weight: 800 !important;
+}
+
+[class*="st-key-mypage_remove_"] button:hover {
+    background: #FFF0F2 !important;
+}
+
+@media (max-width: 768px) {
+    .st-key-mypage_scrap_box {
+        min-height: 350px;
+        padding: 16px !important;
+    }
+}
 
 /* 달력 */
 
@@ -441,11 +513,7 @@ PAGE_CSS = """
 
 st.html(PAGE_CSS)
 
-
-# ============================================================
 # 3. 달력 관련 함수
-# ============================================================
-
 def move_month(year, month, amount):
     """이전 달 또는 다음 달로 이동한다."""
 
@@ -455,7 +523,6 @@ def move_month(year, month, amount):
         index // 12,
         index % 12 + 1,
     )
-
 
 def make_calendar(year, month):
     """일요일부터 시작하는 달력을 HTML로 만든다."""
@@ -503,11 +570,259 @@ def make_calendar(year, month):
 
     return "".join(html)
 
+# Supabase - 내가 저장한 정책 조회
+def load_my_saved_policies():
+    """
+    로그인한 사용자의 스크랩 ID를 조회하고
+    전체 정책 데이터와 연결한다.
 
-# ============================================================
+    반환:
+        list[dict]
+    """
+
+    saved_ids = [
+        str(policy_id)
+        for policy_id in get_saved_ids()
+    ]
+
+    if not saved_ids:
+        return []
+
+    all_policies = get_policies()
+
+    policy_map = {
+        str(policy["policy_id"]): policy
+        for policy in all_policies
+        if policy.get("policy_id") is not None
+    }
+
+    result = []
+
+    for policy_id in saved_ids:
+        policy = policy_map.get(policy_id)
+
+        if policy is not None:
+            result.append(policy)
+
+    return result
+
+
+def safe_policy_link(value):
+    """http / https 공식 링크만 허용한다."""
+
+    if not isinstance(value, str):
+        return None
+
+    value = value.strip()
+
+    try:
+        parsed = urlparse(value)
+
+        if (
+            parsed.scheme in ("http", "https")
+            and parsed.netloc
+        ):
+            return value
+
+    except ValueError:
+        pass
+
+    return None
+
+
+def render_saved_policies():
+    """기존 마이페이지 내 정책함에 정책을 출력한다."""
+
+    with st.container(key="mypage_scrap_box"):
+
+        # 로그인하지 않은 경우
+        if not is_logged_in():
+
+            st.html("""
+            <div class="mypage-card-title">
+                <span class="mypage-title-icon">♧</span>
+                내 정책함
+                <span class="mypage-count">(0)</span>
+            </div>
+
+            <div class="mypage-empty">
+                <div class="mypage-empty-icon">♡</div>
+                <strong>로그인이 필요해요</strong>
+                <p>
+                    로그인하면 스크랩한 정책을<br>
+                    이곳에서 확인할 수 있어요.
+                </p>
+            </div>
+            """)
+
+            return
+
+        # 스크랩 ID 조회
+        saved_ids = get_saved_ids()
+
+        # 조회 실패와 빈 목록 구분
+        scrap_error = st.session_state.get(
+            "catchup_scrap_error"
+        )
+
+        if scrap_error:
+            st.error(
+                "스크랩 목록을 불러오지 못했습니다. "
+                "로그인 상태와 DB 연결을 확인해 주세요."
+            )
+            return
+
+        # 실제 정책 조회
+        try:
+            policies = load_my_saved_policies()
+
+        except Exception:
+            st.error(
+                "저장한 정책 정보를 불러오지 못했습니다."
+            )
+            return
+
+        count = len(saved_ids)
+
+        st.html(f"""
+        <div class="mypage-card-title">
+            <span class="mypage-title-icon">♧</span>
+            내 정책함
+            <span class="mypage-count">({count})</span>
+        </div>
+        """)
+
+        # 스크랩이 없는 경우 기존 빈 화면
+        if not saved_ids:
+
+            st.html("""
+            <div class="mypage-empty">
+
+                <div class="mypage-empty-icon">
+                    ♡
+                </div>
+
+                <strong>
+                    아직 스크랩한 정책이 없어요
+                </strong>
+
+                <p>
+                    관심 있는 청년정책을 스크랩하면<br>
+                    이곳에서 모아볼 수 있어요.
+                </p>
+
+            </div>
+            """)
+
+            return
+
+        # 저장 ID는 있지만 정책 정보가 조회되지 않는 경우
+        if not policies:
+            st.info(
+                "스크랩 기록은 있지만 현재 조회할 수 있는 "
+                "정책 정보가 없습니다."
+            )
+            return
+
+        # 실제 스크랩 정책 표시
+        for index, policy in enumerate(policies):
+
+            policy_id = str(
+                policy.get("policy_id", "")
+            )
+
+            title = escape(
+                str(
+                    policy.get("policy_name")
+                    or "정책명 확인 필요"
+                )
+            )
+
+            category = escape(
+                str(
+                    policy.get("category")
+                    or "분야 미확인"
+                )
+            )
+
+            period = escape(
+                str(
+                    policy.get("application_period_text")
+                    or "공식 공고 확인 필요"
+                )
+            )
+
+            with st.container(
+                key=f"mypage_saved_item_{index}"
+            ):
+
+                info_col, button_col = st.columns(
+                    [4, 1.3],
+                    vertical_alignment="center",
+                    gap="small",
+                )
+
+                with info_col:
+
+                    st.html(f"""
+                    <div class="saved-policy-category">
+                        {category}
+                    </div>
+
+                    <div class="saved-policy-title">
+                        {title}
+                    </div>
+
+                    <div class="saved-policy-period">
+                        신청기간: {period}
+                    </div>
+                    """)
+
+                with button_col:
+
+                    with st.container(
+                        key=f"mypage_remove_{index}"
+                    ):
+
+                        if st.button(
+                            "스크랩 해제",
+                            key=f"remove_policy_{index}",
+                            use_container_width=True,
+                        ):
+
+                            success = remove_saved(
+                                policy_id
+                            )
+
+                            if success:
+                                st.rerun()
+                            else:
+                                st.error(
+                                    "스크랩 해제에 실패했습니다."
+                                )
+
+                official_url = safe_policy_link(
+                    policy.get("source_url")
+                )
+
+                if official_url:
+
+                    st.link_button(
+                        "정책 공식 공고 보기",
+                        official_url,
+                        use_container_width=True,
+                    )
+
+        # 현재 DB에 없는 정책이 있는 경우
+        missing_count = len(saved_ids) - len(policies)
+
+        if missing_count > 0:
+            st.caption(
+                f"저장된 정책 중 {missing_count}건은 "
+                "현재 정책 DB에서 조회되지 않습니다."
+            )
+
 # 4. 세션 상태
-# ============================================================
-
 today = date.today()
 
 if "mypage_tab" not in st.session_state:
@@ -519,18 +834,10 @@ if "mypage_year" not in st.session_state:
 if "mypage_month" not in st.session_state:
     st.session_state["mypage_month"] = today.month
 
-
-# ============================================================
 # 5. 기존 상단 네비게이션
-# ============================================================
-
 render_navbar()
 
-
-# ============================================================
 # 6. 마이페이지 메인
-# ============================================================
-
 with st.container(key="catchup_mypage"):
 
     # 상단 소개
@@ -553,10 +860,7 @@ with st.container(key="catchup_mypage"):
     </div>
     """)
 
-    # --------------------------------------------------------
     # 메뉴 탭
-    # --------------------------------------------------------
-
     tab_names = [
         "내 정책함",
         "소식지 설정",
@@ -599,10 +903,7 @@ with st.container(key="catchup_mypage"):
 
     st.write("")
 
-    # ========================================================
     # 7. 내 정책함
-    # ========================================================
-
     if st.session_state["mypage_tab"] == "내 정책함":
 
         left_col, right_col = st.columns(
@@ -610,51 +911,13 @@ with st.container(key="catchup_mypage"):
             gap="medium",
         )
 
-        # ----------------------------------------------------
         # 왼쪽: 스크랩 정책함
-        # ----------------------------------------------------
-
         with left_col:
 
-            st.html("""
-            <div class="mypage-card mypage-scrap-card">
+            # Supabase 스크랩 정책함 출력
+            render_saved_policies()
 
-                <div class="mypage-card-title">
-                    <span class="mypage-title-icon">
-                        ♧
-                    </span>
-
-                    내 정책함
-
-                    <span class="mypage-count">
-                        (0)
-                    </span>
-                </div>
-
-                <div class="mypage-empty">
-
-                    <div class="mypage-empty-icon">
-                        ♡
-                    </div>
-
-                    <strong>
-                        아직 스크랩한 정책이 없어요
-                    </strong>
-
-                    <p>
-                        관심 있는 청년정책을 스크랩하면<br>
-                        이곳에서 모아볼 수 있어요.
-                    </p>
-
-                </div>
-
-            </div>
-            """)
-
-        # ----------------------------------------------------
         # 오른쪽: 신청 달력
-        # ----------------------------------------------------
-
         with right_col:
 
             with st.container(border=False):
@@ -774,10 +1037,7 @@ with st.container(key="catchup_mypage"):
                 </div>
                 """)
 
-            # ------------------------------------------------
             # 다가오는 일정
-            # ------------------------------------------------
-
             st.write("")
 
             st.html("""
@@ -799,10 +1059,7 @@ with st.container(key="catchup_mypage"):
             </div>
             """)
 
-    # ========================================================
     # 8. 소식지 설정
-    # ========================================================
-
     elif st.session_state["mypage_tab"] == "소식지 설정":
 
         st.html("""
@@ -824,10 +1081,7 @@ with st.container(key="catchup_mypage"):
         </div>
         """)
 
-    # ========================================================
     # 9. 개인정보 설정
-    # ========================================================
-
     elif st.session_state["mypage_tab"] == "개인정보 설정":
 
         st.html("""

@@ -714,14 +714,86 @@ label:has(input:checked)
     font-weight: 850 !important;
 }
 
-/* 카드 스크랩 글씨 */
-[class*="st-key-policy_scrap_"]
-[data-testid="stCheckbox"] label p {
-    color: #E9282D !important;
-    -webkit-text-fill-color: #E9282D !important;
 
-    font-size: 11px !important;
-    font-weight: 700 !important;
+/* 카드 스크랩 북마크 버튼 */
+
+/* 스크랩 버튼을 카드 오른쪽에 배치 */
+[class*="st-key-policy_scrap_"] {
+    display: flex !important;
+    justify-content: flex-end !important;
+    align-items: center !important;
+}
+
+[class*="st-key-policy_scrap_"]
+[data-testid="stButton"] {
+    width: 100% !important;
+    display: flex !important;
+    justify-content: flex-end !important;
+}
+
+/* 기존 버튼 테두리 및 배경 제거 */
+[class*="st-key-policy_scrap_"] button {
+    width: 36px !important;
+    min-width: 36px !important;
+    height: 36px !important;
+    min-height: 36px !important;
+    padding: 5px !important;
+    margin: 0 !important;
+
+    background: transparent !important;
+    border: none !important;
+    border-radius: 8px !important;
+    box-shadow: none !important;
+
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+}
+
+/* 스크랩 텍스트 숨기기 */
+[class*="st-key-policy_scrap_"] button p {
+    font-size: 0 !important;
+    line-height: 0 !important;
+}
+
+/* 기본: 테두리만 있는 북마크 */
+[class*="st-key-policy_scrap_"] button::before {
+    content: "" !important;
+
+    display: block !important;
+    width: 24px !important;
+    height: 28px !important;
+    flex-shrink: 0 !important;
+
+    background-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cpath%20fill%3D%22none%22%20stroke%3D%22%23999999%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%20d%3D%22M19%2021l-7-4-7%204V5a2%202%200%200%201%202-2h10a2%202%200%200%201%202%202z%22%2F%3E%3C%2Fsvg%3E") !important;
+    background-repeat: no-repeat !important;
+    background-position: center !important;
+    background-size: contain !important;
+
+    transition: transform 0.15s ease !important;
+}
+
+/* 선택: 빨간색 북마크 */
+[class*="st-key-policy_scrap_"]
+button[kind="primary"]::before,
+[class*="st-key-policy_scrap_"]
+button[data-testid="stBaseButton-primary"]::before {
+    background-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cpath%20fill%3D%22%23E9282D%22%20stroke%3D%22%23E9282D%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%20d%3D%22M19%2021l-7-4-7%204V5a2%202%200%200%201%202-2h10a2%202%200%200%201%202%202z%22%2F%3E%3C%2Fsvg%3E") !important;
+}
+
+/* 마우스를 올렸을 때 */
+[class*="st-key-policy_scrap_"] button:hover {
+    background: #FFF1F3 !important;
+}
+
+[class*="st-key-policy_scrap_"] button:hover::before {
+    transform: scale(1.08);
+}
+
+/* 로그인하지 않은 경우 */
+[class*="st-key-policy_scrap_"] button:disabled {
+    opacity: 0.45 !important;
+    cursor: not-allowed !important;
 }
 
 
@@ -1936,11 +2008,34 @@ def save_conditions():
     )
 
 # 13. 스크랩
-def update_scrap(policy_id, widget_key):
-    selected = st.session_state.get(
-        widget_key, False
+
+def update_scrap(policy_id):
+    """
+    북마크 클릭 시 Supabase 스크랩 상태를 변경한다.
+    """
+
+    if not is_logged_in():
+        return
+
+    policy_id = str(policy_id)
+
+    saved_ids = set(get_selected_ids())
+
+    is_saved = policy_id in saved_ids
+
+    success = set_selected(
+        policy_id,
+        selected=not is_saved,
     )
-    set_selected(policy_id, selected)
+
+    if not success:
+        st.session_state[
+            "bookmark_save_error"
+        ] = (
+            "스크랩 저장에 실패했습니다. "
+            "Supabase 연결을 확인해 주세요."
+        )
+
 
 # 14. 정책 카드
 def show_policy_card(policy, card_key):
@@ -2019,45 +2114,23 @@ def show_policy_card(policy, card_key):
                     policy_id.encode("utf-8")
                 ).hexdigest()[:20]
 
-                widget_key = (
-                    "policy_scrap_checkbox_" + hashed
-                )
+                saved_ids = set(get_selected_ids())
 
-                profile = st.session_state.get(
-                    "user_profile", {}
-                )
-
-                if not isinstance(profile, dict):
-                    profile = {}
-
-                owner = (
-                    st.session_state.get("user_id")
-                    or profile.get("user_id")
-                    or profile.get("email")
-                    or st.session_state.get("user_email")
-                ) if is_logged_in() else None
-
-                sync_key = widget_key + "_owner"
-
-                if (
-                    widget_key not in st.session_state
-                    or st.session_state.get(sync_key)
-                    != owner
-                ):
-                    st.session_state[widget_key] = (
-                        policy_id in get_selected_ids()
-                    )
-                    st.session_state[sync_key] = owner
+                is_saved = policy_id in saved_ids
 
                 with st.container(
                     key=f"policy_scrap_{card_key}"
                 ):
-                    st.checkbox(
-                        "스크랩",
-                        key=widget_key,
+                    st.button(
+                        "북마크",
+                        key=f"policy_bookmark_{hashed}",
+                        type=(
+                            "primary" if is_saved
+                            else "secondary"
+                        ),
                         disabled=not is_logged_in(),
-                        on_change=update_scrap,
-                        args=(policy_id, widget_key),
+                        on_click=update_scrap,
+                        args=(policy_id,),
                     )
 
         st.html(f"""
