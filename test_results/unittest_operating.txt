@@ -1,0 +1,121 @@
+test_card_view_without_summary_uses_original_text (tests.test_summary_agent.SummaryAgentTest.test_card_view_without_summary_uses_original_text) ... ok
+test_detail_failure_shows_qualifications_without_saving (tests.test_summary_agent.SummaryAgentTest.test_detail_failure_shows_qualifications_without_saving) ... ok
+test_detail_reused_same_day_without_llm (tests.test_summary_agent.SummaryAgentTest.test_detail_reused_same_day_without_llm) ... ok
+test_detail_saves_content_and_qualifications (tests.test_summary_agent.SummaryAgentTest.test_detail_saves_content_and_qualifications) ... ok
+test_detail_wrong_evidence_becomes_unknown (tests.test_summary_agent.SummaryAgentTest.test_detail_wrong_evidence_becomes_unknown) ... ok
+test_one_liner_failure_of_one_does_not_stop_others (tests.test_summary_agent.SummaryAgentTest.test_one_liner_failure_of_one_does_not_stop_others) ... ok
+test_one_liner_limit_for_testing (tests.test_summary_agent.SummaryAgentTest.test_one_liner_limit_for_testing) ... ok
+test_one_liner_wrong_number_is_rewritten_then_falls_back (tests.test_summary_agent.SummaryAgentTest.test_one_liner_wrong_number_is_rewritten_then_falls_back) ... ok
+test_one_liners_for_all_policies_in_parallel (tests.test_summary_agent.SummaryAgentTest.test_one_liners_for_all_policies_in_parallel) ... ok
+test_qualification_formats (tests.test_summary_agent.SummaryAgentTest.test_qualification_formats) ... ok
+test_status_badge (tests.test_summary_agent.SummaryAgentTest.test_status_badge) ... ok
+test_unknown_policy (tests.test_summary_agent.SummaryAgentTest.test_unknown_policy) ... ok
+test_closed_words_win_over_soon (tests.test_collector_agent.ApplyTypeTest.test_closed_words_win_over_soon) ... ok
+test_rules (tests.test_collector_agent.ApplyTypeTest.test_rules) ... ok
+test_extra_search_and_output_format (tests.test_collector_agent.CollectorFlowTest.test_extra_search_and_output_format) ... ok
+test_extra_search_limit (tests.test_collector_agent.CollectorFlowTest.test_extra_search_limit) ... ok
+test_failure_returns_failed (tests.test_collector_agent.CollectorFlowTest.test_failure_returns_failed) ... ok
+test_invented_policy_is_blocked (tests.test_collector_agent.CollectorFlowTest.test_invented_policy_is_blocked) ... ok
+test_progress_error_does_not_stop_agent (tests.test_collector_agent.CollectorFlowTest.test_progress_error_does_not_stop_agent) ... ok
+test_full_replace_in_db (tests.test_collector_agent.DbBackendTest.test_full_replace_in_db) ... ok
+test_400_after_total_is_complete (tests.test_collector_agent.FetchAllTest.test_400_after_total_is_complete) ... ok
+test_400_before_total_is_incomplete (tests.test_collector_agent.FetchAllTest.test_400_before_total_is_incomplete) ... ok
+test_full_replace_even_if_same (tests.test_collector_agent.RefreshAndStoreTest.test_full_replace_even_if_same) ... ok
+test_interrupted_fetch_keeps_yesterday_for_that_source (tests.test_collector_agent.RefreshAndStoreTest.test_interrupted_fetch_keeps_yesterday_for_that_source) ... ok
+test_no_store_returns_failed (tests.test_collector_agent.RefreshAndStoreTest.test_no_store_returns_failed) ... ok
+test_policies_missing_today_are_deleted (tests.test_collector_agent.RefreshAndStoreTest.test_policies_missing_today_are_deleted) ... ok
+test_save_and_list_without_keyword (tests.test_collector_agent.RefreshAndStoreTest.test_save_and_list_without_keyword) ... ok
+test_codes_to_names (tests.test_collector_agent.RegionNamesTest.test_codes_to_names) ... ok
+test_legacy_codes_are_kept_as_sido (tests.test_collector_agent.RegionNamesTest.test_legacy_codes_are_kept_as_sido) ... ok
+test_normalize_name (tests.test_collector_agent.RegionNamesTest.test_normalize_name) ... ok
+test_region_overlaps (tests.test_collector_agent.RegionNamesTest.test_region_overlaps) ... ok
+test_base_date_is_korean_time (tests.test_collector_agent.SchemaTest.test_base_date_is_korean_time) ... ok
+test_category_mapping (tests.test_collector_agent.SchemaTest.test_category_mapping) ... ok
+test_missing_and_allowed_values (tests.test_collector_agent.SchemaTest.test_missing_and_allowed_values) ... ok
+test_onthong_condition_names (tests.test_collector_agent.SchemaTest.test_onthong_condition_names) ... ok
+test_past_end_date_becomes_closed (tests.test_collector_agent.SchemaTest.test_past_end_date_becomes_closed) ... ok
+test_in_scope_rules (tests.test_collector_agent.ScopeTest.test_in_scope_rules) ... ok
+test_refresh_keeps_only_target_regions (tests.test_collector_agent.ScopeTest.test_refresh_keeps_only_target_regions) ... ok
+test_decode (tests.test_collector_agent.YouthCodesTest.test_decode) ... ok
+test_unknown_codes_stay_empty (tests.test_collector_agent.YouthCodesTest.test_unknown_codes_stay_empty) ... ok
+test_youth_policy_gets_conditions (tests.test_collector_agent.YouthCodesTest.test_youth_policy_gets_conditions) ... ok
+
+----------------------------------------------------------------------
+Ran 41 tests in 0.120s
+
+OK
+온통청년 전체 300건
+1페이지 수집: 누적 100건
+2페이지 수집: 누적 200건
+3페이지 수집: 누적 300건
+4페이지에서 종료 (400)
+온통청년 전체 3955건
+1페이지 수집: 누적 100건
+2페이지 수집: 누적 200건
+3페이지 수집: 누적 300건
+4페이지 수집: 누적 400건
+5페이지 수집: 누적 500건
+6페이지 수집: 누적 600건
+7페이지 수집: 누적 700건
+8페이지 수집: 누적 800건
+9페이지 수집: 누적 900건
+10페이지 수집: 누적 1000건
+11페이지 수집: 누적 1100건
+12페이지 수집: 누적 1200건
+13페이지 수집: 누적 1300건
+14페이지 수집: 누적 1400건
+15페이지 수집: 누적 1500건
+16페이지 수집: 누적 1600건
+17페이지 수집: 누적 1700건
+18페이지 수집: 누적 1800건
+19페이지 수집: 누적 1900건
+20페이지 수집: 누적 2000건
+21페이지 수집: 누적 2100건
+22페이지 수집: 누적 2200건
+23페이지 수집: 누적 2300건
+24페이지 수집: 누적 2400건
+25페이지 수집: 누적 2500건
+26페이지 수집: 누적 2600건
+27페이지 수집: 누적 2700건
+28페이지 수집: 누적 2800건
+29페이지에서 종료 (400) · 전체 3955건 중 2800건만 받음
+  [갱신] 온통청년 정책을 받는 중입니다.
+  [갱신] 온통청년 2건 정제 → 수집 범위(서울특별시, 경기도) 2건 저장, 범위 밖 0건 제외
+  [갱신] 은평구청 등록 페이지 0곳을 새로 정리하는 중입니다.
+  [갱신] 은평구청 0건 새로 정리
+  [갱신] 저장 완료: 전체 2건으로 교체
+  [갱신] 온통청년 정책을 받는 중입니다.
+  [갱신] 온통청년 2건 정제 → 수집 범위(서울특별시, 경기도) 2건 저장, 범위 밖 0건 제외
+  [갱신] 은평구청 등록 페이지 0곳을 새로 정리하는 중입니다.
+  [갱신] 은평구청 0건 새로 정리
+  [갱신] 저장 완료: 전체 2건으로 교체
+  [갱신] 온통청년 정책을 받는 중입니다.
+  [갱신] 온통청년 2건 정제 → 수집 범위(서울특별시, 경기도) 2건 저장, 범위 밖 0건 제외
+  [갱신] 은평구청 등록 페이지 0곳을 새로 정리하는 중입니다.
+  [갱신] 은평구청 0건 새로 정리
+  [갱신] 저장 완료: 전체 2건으로 교체
+  [갱신] 온통청년 정책을 받는 중입니다.
+  [갱신] 온통청년 수집이 중간에 멈춰 전날 정책 2건을 유지합니다.
+  [갱신] 은평구청 등록 페이지 0곳을 새로 정리하는 중입니다.
+  [갱신] 은평구청 0건 새로 정리
+  [갱신] 저장 완료: 전체 2건으로 교체 · 전날 유지 출처: 온통청년
+  [갱신] 온통청년 정책을 받는 중입니다.
+  [갱신] 온통청년 2건 정제 → 수집 범위(서울특별시, 경기도) 2건 저장, 범위 밖 0건 제외
+  [갱신] 은평구청 등록 페이지 0곳을 새로 정리하는 중입니다.
+  [갱신] 은평구청 0건 새로 정리
+  [갱신] 저장 완료: 전체 2건으로 교체
+  [갱신] 온통청년 정책을 받는 중입니다.
+  [갱신] 온통청년 1건 정제 → 수집 범위(서울특별시, 경기도) 1건 저장, 범위 밖 0건 제외
+  [갱신] 은평구청 등록 페이지 0곳을 새로 정리하는 중입니다.
+  [갱신] 은평구청 0건 새로 정리
+  [갱신] 저장 완료: 전체 1건으로 교체
+  [갱신] 온통청년 정책을 받는 중입니다.
+  [갱신] 온통청년 2건 정제 → 수집 범위(서울특별시, 경기도) 2건 저장, 범위 밖 0건 제외
+  [갱신] 은평구청 등록 페이지 0곳을 새로 정리하는 중입니다.
+  [갱신] 은평구청 0건 새로 정리
+  [갱신] 저장 완료: 전체 2건으로 교체
+  [갱신] 온통청년 정책을 받는 중입니다.
+  [갱신] 온통청년 6건 정제 → 수집 범위(서울특별시, 경기도) 4건 저장, 범위 밖 2건 제외
+  [갱신] 은평구청 등록 페이지 0곳을 새로 정리하는 중입니다.
+  [갱신] 은평구청 0건 새로 정리
+  [갱신] 저장 완료: 전체 4건으로 교체

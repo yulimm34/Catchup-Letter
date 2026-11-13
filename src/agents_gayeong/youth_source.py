@@ -201,7 +201,7 @@ def to_common(policy):
         "major": youth_codes.decode_list(raw, "major"),
         "special_target": youth_codes.decode_list(raw, "special_target"),
         "income": youth_codes.decode_income(raw),
-        "apply_type": "기간" if apply_end else None,
+        "apply_type": youth_codes.decide_apply_type(raw, apply_start, apply_end, schema.base_date()),
         "apply_start": apply_start,
         "apply_end": apply_end,
         "details": {

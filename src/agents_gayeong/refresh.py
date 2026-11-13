@@ -98,7 +98,8 @@ def refresh(client=None, on_progress=None, fetch_youth=True):
     try:
         if fetch_youth:
             raw, complete, reason = youth_source.fetch_all()
-            youth_source.save_cache(raw)
+            if complete:
+                youth_source.save_cache(raw)     # 끝까지 받았을 때만 캐시 교체
         else:
             raw, complete, reason = youth_source.load_cache(), True, "기존 캐시 사용"
         if complete:

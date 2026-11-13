@@ -458,5 +458,29 @@ class FetchAllTest(unittest.TestCase):
         self.assertTrue(complete)
 
 
+class ApplyTypeTest(unittest.TestCase):
+    """온통청년 신청 유형: 날짜 > 상시 코드 > 문장(마감·예정·상시) > 운영기간 > 확인 필요."""
+    TODAY = "2026-11-13"
+
+    def decide(self, raw, start=None, end=None):
+        return youth_codes.decide_apply_type(raw, start, end, self.TODAY)
+
+    def test_rules(self):
+        self.assertEqual(self.decide({"aplyPrdSeCd": "0057001"}, "2026-11-01", "2026-12-31"), "기간")
+        self.assertEqual(self.decide({"bizPrdEtcCn": "2026-01-01~2026-12-31"}, "2026-03-01", "2026-03-31"), "기간")  # 신청 날짜 우선
+        self.assertEqual(self.decide({"aplyPrdSeCd": "0057002"}), "상시")
+        self.assertEqual(self.decide({"plcyAplyMthdCn": "예산소진으로 조기마감"}), "마감")
+        self.assertEqual(self.decide({"bizPrdEtcCn": "2026-01-01~2026-12-31",
+                                      "plcyAplyMthdCn": "27년 하반기 모집 예정"}), "예정")      # 운영 중이어도 모집 예정
+        self.assertEqual(self.decide({"bizPrdEtcCn": "2026. 1월 ~ 예산소진시"}), "상시")
+        self.assertEqual(self.decide({"bizPrdEtcCn": "2026-01-01~2026-12-31"}), "운영중")       # 신청 정보 없이 운영만
+        self.assertEqual(self.decide({"bizPrdBgngYmd": "20250101", "bizPrdEndYmd": "20251231"}), "마감")
+        self.assertEqual(self.decide({"bizPrdBgngYmd": "20270101", "bizPrdEndYmd": "20271231"}), "예정")
+        self.assertIsNone(self.decide({"aplyPrdSeCd": "0057003"}))                              # 정보 없음
+
+    def test_closed_words_win_over_soon(self):
+        self.assertEqual(self.decide({"bizPrdEtcCn": "'25년 예산 소진으로 예산 확보시 신규 모집 예정"}), "마감")
+
+
 if __name__ == "__main__":
     unittest.main()
