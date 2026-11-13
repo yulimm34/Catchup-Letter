@@ -28,7 +28,7 @@ MAJORS = ["인문계열", "사회계열", "상경계열", "이학계열", "공�
 SPECIAL_TARGETS = ["중소기업", "여성", "기초생활수급자", "한부모가정", "장애인", "농업인", "군인",
                    "지역인재", "기타", "무관"]
 INCOME_TYPES = ["무관", "연소득", "중위소득", "기타"]
-APPLY_TYPES = ["기간", "상시", "마감", "예정"]   # 예정: 날짜 없이 "모집 예정"만 알려진 경우
+APPLY_TYPES = ["기간", "상시", "마감", "예정", "운영중"]   # 예정: "모집 예정"만 알려짐 / 운영중: 신청 정보 없이 운영기간만 진행 중
 DETAIL_KEYS = ["상세내용", "신청방법", "제출서류", "유의사항", "문의처"]
 
 SCHEMA_KEYS = [
@@ -154,8 +154,8 @@ def finalize(policy):
             missing.add("apply_start")
         if apply_end is None:
             missing.add("apply_end")
-    elif apply_type in ("상시", "예정", "마감"):
-        missing.discard("apply_start")            # 상시·예정·마감은 날짜가 없어도 정상
+    elif apply_type in ("상시", "예정", "마감", "운영중"):
+        missing.discard("apply_start")            # 상시·예정·마감·운영중은 신청 날짜가 없어도 정상
         missing.discard("apply_end")
     for key in DETAIL_KEYS:
         if not details[key]:

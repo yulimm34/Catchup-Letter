@@ -175,6 +175,7 @@ class SummaryAgentTest(unittest.TestCase):
         self.assertTrue(card["한줄요약"].startswith("당해연도에 응시한"))
         self.assertEqual(card["신청기간"], "~ 2026.11.30")
         self.assertEqual(sa.card_view(make_policy(apply_type="상시"))["신청기간"], "상시")
+        self.assertEqual(sa.card_view(make_policy(apply_type="운영중"))["신청기간"], "운영 중 · 공고 확인")
 
     def test_status_badge(self):
         today, badge = "2026-11-13", policy_store.status_badge
@@ -185,6 +186,8 @@ class SummaryAgentTest(unittest.TestCase):
         self.assertEqual(badge({"apply_type": "기간", "apply_start": "2026-12-01", "apply_end": "2026-12-31"}, today), "오픈예정")
         self.assertEqual(badge({"apply_type": "기간", "apply_start": "2026-11-01", "apply_end": "2026-12-31"}, today), "신청마감 D-48")
         self.assertEqual(badge({"apply_type": "기간", "apply_end": "2026-11-13"}, today), "신청마감 D-Day")
+        self.assertEqual(badge({"apply_type": "운영중"}, today), "운영중")
+        self.assertEqual(badge({"apply_type": "마감", "apply_end": "2026-03-31"}, today), "마감")   # 신청 끝났으면 운영 중이어도 마감
         self.assertEqual(badge({"apply_type": None}, today), "확인 필요")
 
 if __name__ == "__main__":

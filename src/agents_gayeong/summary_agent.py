@@ -257,6 +257,8 @@ def short_period(policy):
         return f"{dot(policy['apply_start'])} ~"
     if kind == "예정":
         return "모집 예정"
+    if kind == "운영중":
+        return "운영 중 · 공고 확인"
     if kind == "마감":
         return "마감"
     return CHECK_NOTICE

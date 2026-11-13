@@ -27,7 +27,7 @@ from src.agents_gayeong import policy_store, schema, summary_agent as sa
 st.set_page_config(page_title="청년정책 · AI 요약 미리보기", page_icon="📄", layout="wide")
 
 PAGE_SIZE = 12
-BADGE_ICONS = {"마감": "⚫", "확인 필요": "🔴", "상시": "🟢", "오픈예정": "🟠", "모집중": "🔵"}
+BADGE_ICONS = {"마감": "⚫", "확인 필요": "🔴", "상시": "🟢", "오픈예정": "🟠", "운영중": "🟣", "모집중": "🔵"}
 
 st.session_state.setdefault("open_id", None)
 st.session_state.setdefault("shown", PAGE_SIZE)

@@ -210,7 +210,7 @@ def needs_summary(policies=None):
 
 
 def status_badge(policy, today=None):
-    """카드 상태 배지 (온통청년 표현): 마감 / 상시 / 오픈예정 / 신청마감 D-N / 모집중 / 확인 필요.
+    """카드 상태 배지 (온통청년 표현): 마감 / 상시 / 오픈예정 / 신청마감 D-N / 운영중 / 모집중 / 확인 필요.
     D-N 은 매일 바뀌므로 저장하지 않고 보여 줄 때 기준일(한국 시간 오늘)로 계산한다."""
     from datetime import date
     from src.agents_gayeong import schema
@@ -220,6 +220,8 @@ def status_badge(policy, today=None):
         return "마감"
     if kind == "상시":
         return "상시"
+    if kind == "운영중":
+        return "운영중"
     if kind == "예정" or (start and start > today):
         return "오픈예정"
     if end:
