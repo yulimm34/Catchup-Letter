@@ -88,7 +88,7 @@ class SummaryAgentTest(unittest.TestCase):
         self.assertEqual(llm.calls, 3)                                   # 정책 하나씩 따로
         card = sa.card_view(policy_store.get_policy("P2"))
         self.assertEqual(card["한줄요약"], ONE_GOOD["한줄요약"])
-        self.assertEqual(card["badge"], "종료")
+        self.assertEqual(card["badge"], "마감")
 
     def test_one_liner_wrong_number_is_rewritten_then_falls_back(self):
         wrong = {"한줄요약": "최대 20만원 자격증 응시료 지원", "근거": "응시료 최대 10만원 지급"}  # 원문은 10만원
@@ -177,14 +177,15 @@ class SummaryAgentTest(unittest.TestCase):
         self.assertEqual(sa.card_view(make_policy(apply_type="상시"))["신청기간"], "상시")
 
     def test_status_badge(self):
-        today, badge = "2026-11-12", policy_store.status_badge
-        self.assertEqual(badge({"apply_type": "마감"}, today), "종료")
-        self.assertEqual(badge({"apply_type": "기간", "apply_end": "2026-10-31"}, today), "종료")
+        today, badge = "2026-11-13", policy_store.status_badge
+        self.assertEqual(badge({"apply_type": "마감"}, today), "마감")
+        self.assertEqual(badge({"apply_type": "기간", "apply_end": "2026-10-31"}, today), "마감")
         self.assertEqual(badge({"apply_type": "상시"}, today), "상시")
-        self.assertEqual(badge({"apply_type": "기간", "apply_start": "2026-12-01"}, today), "예정")
-        self.assertEqual(badge({"apply_type": "기간", "apply_start": "2026-11-01", "apply_end": "2026-11-30"}, today), "진행중")
+        self.assertEqual(badge({"apply_type": "예정"}, today), "오픈예정")
+        self.assertEqual(badge({"apply_type": "기간", "apply_start": "2026-12-01", "apply_end": "2026-12-31"}, today), "오픈예정")
+        self.assertEqual(badge({"apply_type": "기간", "apply_start": "2026-11-01", "apply_end": "2026-12-31"}, today), "신청마감 D-48")
+        self.assertEqual(badge({"apply_type": "기간", "apply_end": "2026-11-13"}, today), "신청마감 D-Day")
         self.assertEqual(badge({"apply_type": None}, today), "확인 필요")
-
 
 if __name__ == "__main__":
     unittest.main()

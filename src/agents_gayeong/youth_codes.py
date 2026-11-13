@@ -13,9 +13,10 @@
 """
 
 import json
+import re
 from collections import Counter, defaultdict
 
-CODES_CONFIRMED = True   # 온통청년 사이트와 대조해 맞다고 확인하면 True 로 바꾸세요.
+CODES_CONFIRMED = False   # 온통청년 사이트와 대조해 맞다고 확인하면 True 로 바꾸세요.
 
 NO_LIMIT = "무관"         # 합의 규칙: 제한 없음은 "무관"
 
@@ -156,3 +157,73 @@ def inspect(cache_path="data/youth_cache_gayeong.json"):
 
 if __name__ == "__main__":
     inspect()
+
+
+# ---------------------------------------------------------------
+# 신청 유형 판단 (온통청년)
+#   1. 신청기간 날짜 있음                          → 기간 (마감 여부는 schema 가 날짜로)
+#   2. 신청기간 구분 0057002(상시)                  → 상시
+#   3. 문장에 '소진으로'·'종료되었'·'마감되었'        → 마감 (이미 끝남)
+#   4. 문장에 '모집 예정'·'오픈 예정'·'공고 예정'    → 예정
+#   5. 문장에 '상시'·'연중'·'소진 시(까지)'          → 상시 (예산이 남아 있는 동안 접수)
+#   6. 운영기간: 진행 중 → 상시 / 시작 전 → 예정 / 끝남 → 마감
+#   7. 아무 정보 없음                               → None (화면: 확인 필요)
+#   코드 뜻: 0057001 특정기간, 0057002 상시, 0057003 신청기간 미정 (온통청년 화면으로 확인)
+# ---------------------------------------------------------------
+
+APPLY_ALWAYS_CODE = "0057002"
+CLOSED_WORDS = ["소진으로", "종료되었", "마감되었"]
+SOON_WORDS = ["모집 예정", "모집예정", "오픈 예정", "오픈예정", "공고 예정", "공고예정"]
+OPEN_WORDS = ["상시", "연중", "소진 시", "소진시"]
+APPLY_TEXT_FIELDS = ["aplyYmd", "bizPrdEtcCn", "plcyAplyMthdCn"]
+_DATE = re.compile(r"(\d{4})[-.\s]*(\d{1,2})[-.\s]*(\d{1,2})")
+
+
+def _dates_in(text):
+    found = []
+    for y, m, d in _DATE.findall(str(text or "")):
+        try:
+            found.append(f"{int(y):04d}-{int(m):02d}-{int(d):02d}")
+        except ValueError:
+            pass
+    return found
+
+
+def business_period(raw):
+    """운영기간 (시작, 종료). 날짜 칸이 비어 있으면 운영기간 문장에서 찾는다."""
+    start = _dates_in(raw_value(raw, "bizPrdBgngYmd"))
+    end = _dates_in(raw_value(raw, "bizPrdEndYmd"))
+    if start or end:
+        return (start[0] if start else None), (end[0] if end else None)
+    found = _dates_in(raw_value(raw, "bizPrdEtcCn"))
+    if len(found) >= 2:
+        return found[0], found[1]
+    return None, None
+
+
+def raw_value(raw, name):
+    lowered = {str(k).lower(): v for k, v in (raw or {}).items()}
+    value = lowered.get(name.lower())
+    return str(value).strip() if value not in (None, "") else ""
+
+
+def decide_apply_type(raw, apply_start, apply_end, today):
+    if apply_start or apply_end:
+        return "기간"
+    if raw_value(raw, "aplyPrdSeCd") == APPLY_ALWAYS_CODE:
+        return "상시"
+    text = " ".join(raw_value(raw, name) for name in APPLY_TEXT_FIELDS)
+    if any(word in text for word in CLOSED_WORDS):
+        return "마감"
+    if any(word in text for word in SOON_WORDS):
+        return "예정"
+    if any(word in text for word in OPEN_WORDS):
+        return "상시"
+    start, end = business_period(raw)
+    if end and end < today:
+        return "마감"
+    if start and start > today:
+        return "예정"
+    if start or end:
+        return "상시"
+    return None

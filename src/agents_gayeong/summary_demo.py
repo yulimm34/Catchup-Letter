@@ -27,7 +27,7 @@ from src.agents_gayeong import policy_store, schema, summary_agent as sa
 st.set_page_config(page_title="청년정책 · AI 요약 미리보기", page_icon="📄", layout="wide")
 
 PAGE_SIZE = 12
-BADGE_ICONS = {"종료": "⚫", "확인 필요": "🔴", "상시": "🟢", "예정": "🟠", "진행중": "🔵"}
+BADGE_ICONS = {"마감": "⚫", "확인 필요": "🔴", "상시": "🟢", "오픈예정": "🟠", "모집중": "🔵"}
 
 st.session_state.setdefault("open_id", None)
 st.session_state.setdefault("shown", PAGE_SIZE)
@@ -95,7 +95,7 @@ for start in range(0, len(visible), 3):
     for col, policy in zip(cols, visible[start:start + 3]):
         card = sa.card_view(policy)
         with col.container(border=True):
-            st.markdown(f"{BADGE_ICONS.get(card['badge'], '⚪')} **{card['badge']}**  "
+            st.markdown(f"{BADGE_ICONS.get(card['badge'], '🔵' if card['badge'].startswith('신청마감') else '⚪')} **{card['badge']}**  "
                         + " ".join(f"`{c}`" for c in card["category"]))
             st.markdown(f"**{card['title']}**")
             st.caption(card["한줄요약"])

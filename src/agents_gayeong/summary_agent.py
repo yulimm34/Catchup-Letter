@@ -247,11 +247,18 @@ def fallback_one_liner(policy):
 
 def short_period(policy):
     """카드 신청기간: 언제까지인지만."""
-    if policy.get("apply_type") == "상시":
+    dot = lambda value: value.replace("-", ".")
+    kind = policy.get("apply_type")
+    if kind == "상시":
         return "상시"
     if policy.get("apply_end"):
-        y, m, d = policy["apply_end"].split("-")
-        return f"~ {y}.{m}.{d}"
+        return f"~ {dot(policy['apply_end'])}"
+    if policy.get("apply_start"):
+        return f"{dot(policy['apply_start'])} ~"
+    if kind == "예정":
+        return "모집 예정"
+    if kind == "마감":
+        return "마감"
     return CHECK_NOTICE
 
 
