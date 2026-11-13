@@ -4,6 +4,74 @@
 (진행 · 재시도 · 되묻기 · 중단)을 정한다. 실패하면 어느 단계에서 무엇이 잘못됐는지
 화면에 전달한다. LangGraph 로 구성했다.
 
+## 처음 받았을 때 (환경 설정)
+
+순서대로 하면 된다. 2026-11-13 기준으로 이 순서로 전부 확인했다.
+
+### 1. 파이썬 3.12
+
+3.14 에서는 `cryptography` 가 빌드되지 않아 `pip install` 이 실패한다. 3.12 를 쓴다.
+
+```bash
+python3.12 -m venv .venv
+source .venv/bin/activate        # Windows: .venv\Scripts\activate
+python --version                 # 3.12.x 확인
+pip install --upgrade pip
+pip install -r requirements.txt
+python -m playwright install chromium   # 소식지 이미지 생성용 (몇 분 걸림)
+```
+
+가상환경은 저장소 폴더 안에 만든다. 터미널을 새로 열 때마다 `source .venv/bin/activate`.
+
+### 2. `.env` 채우기
+
+저장소 루트에 둔다. `=` 앞뒤에 공백을 넣지 말고, 값에 따옴표도 붙이지 않는다.
+
+| 항목 | 설명 |
+| --- | --- |
+| `OPENAI_API_KEY` | 수집·요약·매칭 에이전트가 쓴다 |
+| `YOUTH_API_KEY` | 온통청년 공공데이터 키 (이름은 `src/youth_api.py` 확인) |
+| `STORE_BACKEND` | `db` 면 Supabase, 없거나 `file` 이면 `data/` 아래 파일 |
+| `SUPABASE_URL`, `SUPABASE_KEY` | `STORE_BACKEND=db` 일 때 필요 |
+| `MAIL_ADDRESS`, `MAIL_APP_PASSWORD` | 실제 발송할 때만 필요 |
+
+확인:
+
+```bash
+python -c "
+from dotenv import load_dotenv; load_dotenv()
+from src.agents_gayeong import policy_store
+print(policy_store.backend(), policy_store.location())"
+```
+
+### 3. 온통청년 캐시 만들기
+
+수집은 API 를 직접 부르지 않고 캐시 파일을 읽는다. 캐시는 git 에 올라가지 않으므로
+처음 받았으면 한 번 만들어야 한다. (`data/youth_cache_gayeong.json`)
+
+```bash
+python -X utf8 -m src.agents_gayeong.youth_source
+```
+
+500 오류가 나면 `.env` 의 온통청년 키를 발급본과 한 글자씩 대조한다.
+그래도 안 되면 가영님께 캐시 파일을 받아 `data/` 에 넣으면 된다.
+
+### 4. 수집 한 번 돌리기
+
+```bash
+python -m orchestrator.schedule --once --use-cache --limit 5
+```
+
+`STORE_BACKEND=db` 면 팀 Supabase 에 저장된다. **`refresh()` 는 전체 교체 방식**이라
+기존 데이터를 덮어쓰므로, 공용 DB 에 돌리기 전에 팀에 알린다.
+
+### 5. 확인
+
+```bash
+python -m orchestrator.run_demo              # 검색 + 소식지 흐름
+python -m orchestrator.run_demo --no-render  # playwright 없이
+```
+
 ## 화면(Streamlit)에서 쓰는 방법
 
 ```python
@@ -70,7 +138,19 @@ python -m orchestrator.schedule --once --use-cache --limit 5
 | `need_user_input` | 질문을 화면에 돌려주고 종료. 답을 `extra_info` 에 넣어 재호출 |
 | `failed` | 어느 단계에서 실패했는지 메시지에 담아 종료 (수집 실패 시 전날 저장분 사용 안내) |
 
+## 자주 막히는 곳
+
+| 증상 | 원인·해결 |
+| --- | --- |
+| `No module named 'orchestrator.graphs'` | `orchestrator/__init__.py`, `orchestrator/graphs/__init__.py` (빈 파일) 가 있는지 확인 |
+| `No module named 'dotenv'` / `langgraph` | 가상환경이 꺼져 있거나 `pip install -r requirements.txt` 전 |
+| `backend()` 가 계속 `file` | `.env` 에 `STORE_BACKEND=db` 추가. 마지막 줄 줄바꿈 확인 |
+| `온통청년 캐시가 없습니다` | 위 3번 캐시 만들기 |
+| 소식지 초안이 `failed` | playwright 브라우저 미설치. `python -m playwright install chromium` 또는 `render=False` |
+| 진행 문구가 두 번 찍힘 | `refresh()` 자체 print + 오케스트레이터 기록. 화면에는 `on_progress` 만 쓰면 된다 |
+
 ## 정해야 할 것
 
 - `MAX_RETRY` 재탐색 횟수 1회 / 2회 (현재 1)
 - 소식지 승인 화면을 어디에 둘지 (지금은 `start_newsletter` → `approve_newsletter` 두 번 호출)
+- `test_results/` 와 `out/` 을 git 에 올릴지 (보고서 증빙으로 쓸지)
