@@ -7,6 +7,10 @@ OpenAI 를 실제로 부르지 않고 가짜 응답으로 판단 흐름·안전�
   python -X utf8 -m unittest tests.test_collector_agent -v
 """
 
+import os
+
+# 테스트는 절대 실제 DB 를 쓰지 않는다 (.env 에 STORE_BACKEND=supabase 가 있어도 파일로 실행)
+os.environ["STORE_BACKEND"] = "file"
 import json
 import os
 import tempfile
@@ -362,7 +366,7 @@ class DbBackendTest(unittest.TestCase):
         policy_store._client = FakeSupabase()
 
     def tearDown(self):
-        os.environ.pop("STORE_BACKEND", None)
+        os.environ["STORE_BACKEND"] = "file"        # 다음 테스트도 파일로
         policy_store._client = None
 
     def store(self, stamp, ids):
@@ -419,6 +423,39 @@ class ScopeTest(unittest.TestCase):
             (policy_store.STORE_PATH, youth_source.CACHE_PATH, youth_source.fetch_all,
              eunpyeong_source.EUNPYEONG_PAGES, youth_source.policy_regions) = old
             tmp.cleanup()
+
+
+class FetchAllTest(unittest.TestCase):
+    """온통청년이 중간에 400 을 주면, 전체 건수에 못 미쳤을 때 '끝까지 받음'으로 처리하지 않는다."""
+
+    def setUp(self):
+        self.old = (youth_source.fetch_policies, youth_source.fetch_total, youth_source.REQUEST_DELAY)
+        youth_source.REQUEST_DELAY = 0
+
+    def tearDown(self):
+        youth_source.fetch_policies, youth_source.fetch_total, youth_source.REQUEST_DELAY = self.old
+
+    def run_pages(self, pages_ok, total):
+        class Http400(Exception):
+            response = NS(status_code=400)
+
+        def fake(page, page_size):
+            if page > pages_ok:
+                raise Http400()
+            return [{"policy_id": f"{page}-{i}"} for i in range(page_size)]
+        youth_source.fetch_policies = fake
+        youth_source.fetch_total = lambda: total
+        return youth_source.fetch_all(max_pages=50, delay=0)
+
+    def test_400_before_total_is_incomplete(self):
+        policies, complete, reason = self.run_pages(pages_ok=28, total=3955)   # 2,800건에서 끊김
+        self.assertEqual(len(policies), 2800)
+        self.assertFalse(complete)
+        self.assertIn("3955건 중 2800건", reason)
+
+    def test_400_after_total_is_complete(self):
+        policies, complete, _ = self.run_pages(pages_ok=3, total=300)
+        self.assertTrue(complete)
 
 
 if __name__ == "__main__":

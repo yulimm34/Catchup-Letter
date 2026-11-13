@@ -30,6 +30,20 @@ REQUEST_DELAY = 2.0  # 페이지 사이 쉬는 시간(초). 403 이 나면 늘�
 # 캐시
 # ---------------------------------------------------------------
 
+TOTAL_URL = "https://www.youthcenter.go.kr/go/ythip/getPlcy"   # 온통청년 청년정책 API (전체 건수 확인용)
+
+
+def fetch_total():
+    """온통청년이 알려 주는 전체 정책 수 (끝까지 받았는지 판단용). 알 수 없으면 None."""
+    try:
+        import requests
+        response = requests.get(TOTAL_URL, params={"apiKeyNm": os.getenv("YOUTH_POLICY_API_KEY"), "pageNum": 1,
+                                                 "pageSize": 1, "rtnType": "json"}, timeout=30)
+        return int(response.json()["result"]["pagging"]["totCount"])
+    except Exception:
+        return None
+
+
 def fetch_all(max_pages=MAX_PAGES, delay=REQUEST_DELAY):
     """온통청년 전체 정책을 받는다.
     반환: (정책 리스트, 끝까지 받았는지, 중단 사유)
@@ -37,6 +51,9 @@ def fetch_all(max_pages=MAX_PAGES, delay=REQUEST_DELAY):
       - 403 등으로 막히면 '중간에 중단' → 수집 트리거가 어제 데이터를 지우지 않고 유지한다
     """
     policies, complete, reason = {}, False, ""
+    expected = fetch_total()                  # 전체 건수를 먼저 확인해 두고, 그만큼 받았을 때만 '끝까지 받음'
+    if expected:
+        print(f"온통청년 전체 {expected}건")
     for page in range(1, max_pages + 1):
         try:
             items = fetch_policies(page=page, page_size=PAGE_SIZE)
@@ -44,8 +61,11 @@ def fetch_all(max_pages=MAX_PAGES, delay=REQUEST_DELAY):
             if not policies:
                 raise            # 첫 페이지부터 실패하면 키·주소 문제이므로 그대로 오류 표시
             status = getattr(getattr(error, "response", None), "status_code", None)
-            complete = status == 400          # 마지막 페이지를 넘으면 API 가 400 을 돌려줌
+            # 마지막 페이지를 넘으면 API 가 400 을 돌려준다. 단, 전체 건수에 못 미쳤으면 중간에 끊긴 것.
+            complete = status == 400 and (expected is None or len(policies) >= expected)
             reason = f"{page}페이지에서 종료 ({status or error.__class__.__name__})"
+            if not complete and expected:
+                reason += f" · 전체 {expected}건 중 {len(policies)}건만 받음"
             print(reason)
             break
         if not items:
