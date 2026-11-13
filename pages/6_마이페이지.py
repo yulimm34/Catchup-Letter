@@ -428,6 +428,74 @@ PAGE_CSS = """
 }
 
 
+
+/* 스크랩한 정책의 신청 일정 */
+
+/* 신청 기간 */
+.mypage-calendar-day.policy-period-active {
+    background: #FFF0F2;
+    color: #A83E4C;
+}
+
+/* 신청 시작일 */
+.mypage-calendar-day.policy-start {
+    position: relative;
+}
+
+.mypage-calendar-day.policy-start::after {
+    content: "";
+    position: absolute;
+    width: 6px;
+    height: 6px;
+    left: calc(50% - 3px);
+    bottom: 3px;
+    border-radius: 50%;
+    background: #9333EA;
+}
+
+/* 신청 마감일 */
+.mypage-calendar-day.policy-deadline {
+    background: #EF2935;
+    color: #FFFFFF;
+    font-weight: 900;
+}
+
+/* 오늘이 신청 기간에 포함되는 경우 */
+.mypage-calendar-day.today.policy-period-active {
+    outline: 2px solid #EF2935;
+    outline-offset: -2px;
+}
+
+/* 다가오는 일정 영역 */
+.st-key-mypage_schedule_box {
+    background: #FFFFFF;
+    border: 1px solid #F1E8EA;
+    border-radius: 19px;
+    padding: 21px;
+    box-shadow: 0 5px 20px rgba(40,20,20,.035);
+}
+
+.mypage-schedule-item {
+    background: #FFF9FA;
+    border: 1px solid #F7E8EB;
+    border-radius: 11px;
+    padding: 13px 14px;
+    margin-bottom: 9px;
+}
+
+.mypage-schedule-name {
+    color: #252525;
+    font-size: 12px;
+    font-weight: 850;
+    line-height: 1.6;
+}
+
+.mypage-schedule-date {
+    color: #E9282D;
+    font-size: 11px;
+    margin-top: 5px;
+}
+
 /* 설정 탭 */
 
 .mypage-setting-panel {
@@ -524,24 +592,84 @@ def move_month(year, month, amount):
         index % 12 + 1,
     )
 
-def make_calendar(year, month):
-    """일요일부터 시작하는 달력을 HTML로 만든다."""
+
+def parse_calendar_date(value):
+    """정책 날짜를 date 객체로 변환합니다."""
+
+    if isinstance(value, date):
+        return value
+
+    if value is None:
+        return None
+
+    try:
+        return date.fromisoformat(
+            str(value)[:10]
+        )
+    except (TypeError, ValueError):
+        return None
+
+
+def calendar_policy_events(policies):
+    """스크랩한 정책의 신청 일정을 추출합니다."""
+
+    events = []
+
+    for policy in policies:
+
+        start = parse_calendar_date(
+            policy.get("application_start")
+        )
+
+        end = parse_calendar_date(
+            policy.get("application_end")
+        )
+
+        if start is None and end is None:
+            continue
+
+        events.append({
+            "policy_id": policy.get("policy_id"),
+            "title": str(
+                policy.get("policy_name")
+                or "정책명 확인 필요"
+            ),
+            "start": start,
+            "end": end,
+        })
+
+    return events
+
+
+def make_calendar(year, month, policies=None):
+    """
+    스크랩 정책의 신청 시작일, 기간,
+    마감일을 표시하는 달력입니다.
+    """
+
+    events = calendar_policy_events(
+        policies or []
+    )
 
     cal = calendar.Calendar(firstweekday=6)
     weeks = cal.monthdatescalendar(year, month)
 
-    weekdays = ["일", "월", "화", "수", "목", "금", "토"]
+    weekdays = [
+        "일", "월", "화", "수", "목", "금", "토"
+    ]
 
-    html = ['<div class="mypage-calendar-grid">']
+    html = [
+        '<div class="mypage-calendar-grid">'
+    ]
 
-    for i, weekday in enumerate(weekdays):
+    for index, weekday in enumerate(weekdays):
 
         cls = ""
 
-        if i == 0:
+        if index == 0:
             cls = " sun"
 
-        elif i == 6:
+        elif index == 6:
             cls = " sat"
 
         html.append(
@@ -554,21 +682,145 @@ def make_calendar(year, month):
     for week in weeks:
         for day in week:
 
-            cls = "mypage-calendar-day"
+            classes = ["mypage-calendar-day"]
 
             if day.month != month:
-                cls += " muted"
+                classes.append("muted")
+
+            else:
+                has_start = False
+                has_deadline = False
+                in_period = False
+
+                for event in events:
+
+                    start = event["start"]
+                    end = event["end"]
+
+                    if start == day:
+                        has_start = True
+
+                    if end == day:
+                        has_deadline = True
+
+                    if (
+                        start is not None
+                        and end is not None
+                        and start <= end
+                        and start <= day <= end
+                    ):
+                        in_period = True
+
+                if in_period:
+                    classes.append(
+                        "policy-period-active"
+                    )
+
+                if has_start:
+                    classes.append("policy-start")
+
+                if has_deadline:
+                    classes.append("policy-deadline")
 
             if day == today:
-                cls += " today"
+                classes.append("today")
+
+            class_name = " ".join(classes)
 
             html.append(
-                f'<div class="{cls}">{day.day}</div>'
+                f'<div class="{class_name}">'
+                f'{day.day}</div>'
             )
 
     html.append("</div>")
 
     return "".join(html)
+
+
+def upcoming_policy_events(policies):
+    """오늘 이후의 신청 시작 및 마감 일정을 조회합니다."""
+
+    today = date.today()
+    result = []
+
+    for event in calendar_policy_events(policies):
+
+        start = event["start"]
+        end = event["end"]
+
+        # 신청 시작 예정
+        if start is not None and start >= today:
+
+            result.append({
+                **event,
+                "event_date": start,
+                "label": "신청 시작",
+            })
+
+        # 신청 마감 예정
+        if end is not None and end >= today:
+
+            result.append({
+                **event,
+                "event_date": end,
+                "label": "신청 마감",
+            })
+
+    result.sort(
+        key=lambda item: item["event_date"]
+    )
+
+    return result[:5]
+
+
+def render_upcoming_schedules(policies):
+    """기존 다가오는 일정 카드에 실제 일정을 표시합니다."""
+
+    schedules = upcoming_policy_events(policies)
+
+    st.html("""
+    <div class="mypage-card-title">
+        <span class="mypage-title-icon">▣</span>
+        다가오는 일정
+    </div>
+    """)
+
+    if not schedules:
+
+        st.html("""
+        <div class="mypage-schedule-empty">
+            다가오는 신청 일정이 없습니다.<br>
+            스크랩한 정책의 모집 일정을 확인해 주세요.
+        </div>
+        """)
+
+        return
+
+    for event in schedules:
+
+        title = escape(event["title"])
+
+        event_date = (
+            event["event_date"].isoformat()
+        )
+
+        label = event["label"]
+
+        st.html(f"""
+        <div class="mypage-schedule-item">
+
+            <div class="mypage-schedule-name">
+                {title}
+            </div>
+
+            <div class="mypage-schedule-date">
+                {label}: {event_date}
+            </div>
+
+        </div>
+        """)
+
+
 
 # Supabase - 내가 저장한 정책 조회
 def load_my_saved_policies():
@@ -906,6 +1158,19 @@ with st.container(key="catchup_mypage"):
     # 7. 내 정책함
     if st.session_state["mypage_tab"] == "내 정책함":
 
+        # 스크랩 정책의 신청 일정 데이터
+        try:
+            calendar_policies = (
+                load_my_saved_policies()
+                if is_logged_in()
+                else []
+            )
+
+        except Exception:
+            calendar_policies = []
+
+
+
         left_col, right_col = st.columns(
             [1.12, 0.88],
             gap="medium",
@@ -1005,7 +1270,11 @@ with st.container(key="catchup_mypage"):
                 month = st.session_state["mypage_month"]
 
                 st.html(
-                    make_calendar(year, month)
+                    make_calendar(
+                        year,
+                        month,
+                        calendar_policies,
+                    )
                 )
 
                 # 달력 범례
@@ -1015,7 +1284,7 @@ with st.container(key="catchup_mypage"):
                     <span>
                         <i class="mypage-legend-dot"
                            style="background:#9333EA;"></i>
-                        관심 정책
+                        신청 시작일
                     </span>
 
                     <span>
@@ -1033,31 +1302,19 @@ with st.container(key="catchup_mypage"):
                 </div>
 
                 <div class="mypage-calendar-note">
-                    정책 일정은 스크랩 기능 연결 후 표시됩니다.
+                    스크랩한 정책의 실제 신청 일정입니다.
                 </div>
                 """)
 
             # 다가오는 일정
             st.write("")
 
-            st.html("""
-            <div class="mypage-card mypage-schedule-card">
-
-                <div class="mypage-card-title">
-                    <span class="mypage-title-icon">
-                        ▣
-                    </span>
-
-                    다가오는 일정
-                </div>
-
-                <div class="mypage-schedule-empty">
-                    표시할 일정이 없습니다.<br>
-                    정책을 스크랩하면 신청 일정이 나타납니다.
-                </div>
-
-            </div>
-            """)
+            with st.container(
+                key="mypage_schedule_box"
+            ):
+                render_upcoming_schedules(
+                    calendar_policies
+                )
 
     # 8. 소식지 설정
     elif st.session_state["mypage_tab"] == "소식지 설정":
