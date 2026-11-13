@@ -6,3 +6,4 @@ openai
 langgraph
 beautifulsoup4
 supabase
+playwright
