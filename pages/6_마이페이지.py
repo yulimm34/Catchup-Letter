@@ -2430,46 +2430,490 @@ with st.container(key="catchup_mypage"):
             # 기본 정보 영역
             # ----------------------------------------
 
+
+
+            # CATCHUP_PROFILE_DISPLAY_FIX_V1
+
+            st.html("""
+            <style>
+
+            /* 기본 정보 카드의 비활성화된 입력칸 */
+            .st-key-mypref_panel_basic
+            [data-testid="stTextInput"] input {
+                color: #252525 !important;
+                -webkit-text-fill-color: #252525 !important;
+                background-color: #F7F7F8 !important;
+                opacity: 1 !important;
+                border: 1px solid #E1E1E5 !important;
+                border-radius: 9px !important;
+                font-weight: 550 !important;
+            }
+
+            .st-key-mypref_panel_basic
+            [data-testid="stTextInput"] input:disabled {
+                color: #252525 !important;
+                -webkit-text-fill-color: #252525 !important;
+                background-color: #F7F7F8 !important;
+                opacity: 1 !important;
+                cursor: default !important;
+            }
+
+            /* 입력칸의 라벨 */
+            .st-key-mypref_panel_basic
+            [data-testid="stWidgetLabel"] p {
+                color: #252525 !important;
+                -webkit-text-fill-color: #252525 !important;
+                opacity: 1 !important;
+                font-weight: 800 !important;
+            }
+
+            /* 비밀번호 수정 / 번호 수정 버튼 */
+            [class*="st-key-mypref_password_edit_btn"] button,
+            [class*="st-key-mypref_phone_edit_btn"] button {
+                background: #FFFFFF !important;
+                border: 1px solid #D9D9DF !important;
+                border-radius: 9px !important;
+                box-shadow: none !important;
+                min-height: 42px !important;
+            }
+
+            [class*="st-key-mypref_password_edit_btn"] button p,
+            [class*="st-key-mypref_phone_edit_btn"] button p,
+            [class*="st-key-mypref_password_edit_btn"] button span,
+            [class*="st-key-mypref_phone_edit_btn"] button span {
+                color: #252525 !important;
+                -webkit-text-fill-color: #252525 !important;
+                opacity: 1 !important;
+                font-weight: 800 !important;
+            }
+
+            [class*="st-key-mypref_password_edit_btn"] button:hover,
+            [class*="st-key-mypref_phone_edit_btn"] button:hover {
+                background: #FFF0F2 !important;
+                border-color: #EF2935 !important;
+            }
+
+            </style>
+            """)
+
+            # ------------------------------------
+            # 회원정보 표시값 준비
+            # ------------------------------------
+
+            display_name = (
+                profile.get("name") or ""
+            )
+
+            display_phone = (
+                profile.get("phone") or ""
+            )
+
+            # profiles에 정보가 없다면
+            # 회원가입 당시 Auth에 저장한
+            # 사용자 메타데이터도 확인한다.
+            if not display_name or not display_phone:
+                try:
+                    auth_result = (
+                        get_supabase().auth.get_user()
+                    )
+
+                    auth_user = auth_result.user
+
+                    if (
+                        auth_user is not None
+                        and str(auth_user.id) == str(user_id)
+                    ):
+                        metadata = (
+                            auth_user.user_metadata or {}
+                        )
+
+                        if not display_name:
+                            display_name = (
+                                metadata.get("name")
+                                or metadata.get("full_name")
+                                or ""
+                            )
+
+                        if not display_phone:
+                            display_phone = (
+                                metadata.get("phone")
+                                or ""
+                            )
+
+                except Exception:
+                    # Auth 메타데이터를 불러오지
+                    # 못해도 기존 프로필 조회값 유지
+                    pass
+
+            # CATCHUP_BASIC_INFO_V1
+
             with st.container(
                 key="mypref_panel_basic"
             ):
+
                 st.html("""
                 <div class="mypref-heading">
-                    기본 정보
+                    ♙ 기본 정보
                 </div>
                 <div class="mypref-description">
-                    현재 계정에 등록된 기본 정보입니다.
+                    계정에 등록된 기본 정보를 확인하고
+                    변경할 수 있습니다.
                 </div>
                 """)
+
+                # ------------------------------------
+                # 이메일 (수정 불가)
+                # ------------------------------------
 
                 st.text_input(
                     "아이디 (이메일)",
                     value=email,
                     disabled=True,
+                    key="mypref_email_display",
                 )
 
-                basic_left, basic_right = st.columns(2)
+                # ------------------------------------
+                # 이름 (수정 불가)
+                # ------------------------------------
 
-                with basic_left:
+                st.text_input(
+                    "이름 (실명)",
+                    value=display_name,
+                    disabled=True,
+                    key="mypref_name_display",
+                )
+
+                # ------------------------------------
+                # 사용자별 수정 상태
+                # ------------------------------------
+
+                if (
+                    st.session_state.get(
+                        "mypref_basic_owner"
+                    ) != user_id
+                ):
+                    st.session_state[
+                        "mypref_basic_owner"
+                    ] = user_id
+
+                    st.session_state[
+                        "mypref_edit_password"
+                    ] = False
+
+                    st.session_state[
+                        "mypref_edit_phone"
+                    ] = False
+
+                # ------------------------------------
+                # 비밀번호 + 수정 버튼
+                # ------------------------------------
+
+                password_col, password_btn_col = (
+                    st.columns(
+                        [4, 1.35],
+                        gap="small",
+                        vertical_alignment="bottom",
+                    )
+                )
+
+                with password_col:
                     st.text_input(
-                        "이름 (실명)",
-                        value=profile.get("name") or "",
+                        "비밀번호",
+                        value="••••••••••••",
                         disabled=True,
+                        key="mypref_password_display",
                     )
 
-                with basic_right:
+                with password_btn_col:
+                    if st.button(
+                        (
+                            "비밀번호 수정 ▲"
+                            if st.session_state.get(
+                                "mypref_edit_password",
+                                False,
+                            )
+                            else "비밀번호 수정 ▼"
+                        ),
+                        key="mypref_password_edit_btn",
+                        use_container_width=True,
+                    ):
+                        # CATCHUP_PROFILE_DROPDOWN_V1
+                        was_open = st.session_state.get(
+                            "mypref_edit_password",
+                            False,
+                        )
+
+                        st.session_state[
+                            "mypref_edit_password"
+                        ] = not was_open
+
+                        # 비밀번호 폼을 열면 번호 폼은 접기
+                        if not was_open:
+                            st.session_state[
+                                "mypref_edit_phone"
+                            ] = False
+
+                # ------------------------------------
+                # 비밀번호 수정 폼
+                # ------------------------------------
+
+                if st.session_state.get(
+                    "mypref_edit_password",
+                    False,
+                ):
+
+                    with st.form(
+                        "mypref_password_form"
+                    ):
+
+                        st.markdown(
+                            "**비밀번호 변경**"
+                        )
+
+                        current_password = st.text_input(
+                            "현재 비밀번호",
+                            type="password",
+                        )
+
+                        new_password = st.text_input(
+                            "새 비밀번호",
+                            type="password",
+                        )
+
+                        confirm_password = st.text_input(
+                            "새 비밀번호 확인",
+                            type="password",
+                        )
+
+                        password_submit = (
+                            st.form_submit_button(
+                                "비밀번호 변경하기",
+                                use_container_width=True,
+                            )
+                        )
+
+                    if password_submit:
+
+                        if not current_password:
+                            st.error(
+                                "현재 비밀번호를 입력해 주세요."
+                            )
+
+                        elif len(new_password) < 8:
+                            st.error(
+                                "새 비밀번호는 8자 이상으로 "
+                                "입력해 주세요."
+                            )
+
+                        elif (
+                            new_password
+                            != confirm_password
+                        ):
+                            st.error(
+                                "새 비밀번호가 일치하지 않습니다."
+                            )
+
+                        elif (
+                            new_password
+                            == current_password
+                        ):
+                            st.error(
+                                "현재 비밀번호와 다른 "
+                                "비밀번호를 입력해 주세요."
+                            )
+
+                        else:
+                            try:
+                                client = get_supabase()
+
+                                # 현재 비밀번호 확인
+                                auth_response = (
+                                    client.auth.sign_in_with_password({
+                                        "email": email,
+                                        "password": current_password,
+                                    })
+                                )
+
+                                if (
+                                    not auth_response.user
+                                    or str(
+                                        auth_response.user.id
+                                    ) != str(user_id)
+                                ):
+                                    raise PermissionError(
+                                        "계정 확인에 실패했습니다."
+                                    )
+
+                                # Supabase Auth 비밀번호 변경
+                                client.auth.update_user({
+                                    "password": new_password,
+                                })
+
+                                st.session_state[
+                                    "mypref_edit_password"
+                                ] = False
+
+                                st.success(
+                                    "비밀번호가 변경되었습니다."
+                                )
+
+                            except Exception as error:
+                                st.error(
+                                    "비밀번호 변경에 실패했습니다."
+                                )
+                                st.caption(str(error))
+
+                # ------------------------------------
+                # 전화번호 + 수정 버튼
+                # ------------------------------------
+
+                phone_col, phone_btn_col = st.columns(
+                    [4, 1.35],
+                    gap="small",
+                    vertical_alignment="bottom",
+                )
+
+                with phone_col:
                     st.text_input(
                         "핸드폰 번호",
-                        value=profile.get("phone") or "",
+                        value=display_phone,
                         disabled=True,
+                        key="mypref_phone_display",
                     )
 
-                st.caption(
-                    "기본정보 수정과 비밀번호 변경은 "
-                    "다음 단계에서 연결합니다."
-                )
+                with phone_btn_col:
+                    if st.button(
+                        (
+                            "번호 수정 ▲"
+                            if st.session_state.get(
+                                "mypref_edit_phone",
+                                False,
+                            )
+                            else "번호 수정 ▼"
+                        ),
+                        key="mypref_phone_edit_btn",
+                        use_container_width=True,
+                    ):
+                        was_open = st.session_state.get(
+                            "mypref_edit_phone",
+                            False,
+                        )
+
+                        st.session_state[
+                            "mypref_edit_phone"
+                        ] = not was_open
+
+                        # 번호 폼을 열면 비밀번호 폼은 접기
+                        if not was_open:
+                            st.session_state[
+                                "mypref_edit_password"
+                            ] = False
+
+                # ------------------------------------
+                # 전화번호 수정 폼
+                # ------------------------------------
+
+                if st.session_state.get(
+                    "mypref_edit_phone",
+                    False,
+                ):
+
+                    with st.form(
+                        "mypref_phone_form"
+                    ):
+
+                        st.markdown(
+                            "**핸드폰 번호 변경**"
+                        )
+
+                        new_phone = st.text_input(
+                            "변경할 번호",
+                            value=(
+                                profile.get("phone")
+                                or ""
+                            ),
+                            placeholder="010-1234-5678",
+                        )
+
+                        phone_submit = (
+                            st.form_submit_button(
+                                "번호 저장",
+                                use_container_width=True,
+                            )
+                        )
+
+                    if phone_submit:
+
+                        import re
+
+                        cleaned_phone = re.sub(
+                            r"[^0-9]",
+                            "",
+                            new_phone,
+                        )
+
+                        if not re.fullmatch(
+                            r"01[016789][0-9]{7,8}",
+                            cleaned_phone,
+                        ):
+                            st.error(
+                                "올바른 휴대전화 번호를 "
+                                "입력해 주세요."
+                            )
+
+                        else:
+                            try:
+                                formatted_phone = (
+                                    cleaned_phone[:3]
+                                    + "-"
+                                    + cleaned_phone[3:-4]
+                                    + "-"
+                                    + cleaned_phone[-4:]
+                                )
+
+                                response = (
+                                    get_supabase()
+                                    .table("profiles")
+                                    .update({
+                                        "phone": formatted_phone
+                                    })
+                                    .eq("user_id", user_id)
+                                    .select("phone")
+                                    .execute()
+                                )
+
+                                if not response.data:
+                                    raise RuntimeError(
+                                        "수정할 회원정보를 "
+                                        "찾지 못했습니다."
+                                    )
+
+                                st.session_state[
+                                    "mypref_edit_phone"
+                                ] = False
+
+                                st.session_state[
+                                    "mypref_phone_saved"
+                                ] = True
+
+                                st.rerun()
+
+                            except Exception as error:
+                                st.error(
+                                    "전화번호 저장에 실패했습니다."
+                                )
+                                st.caption(str(error))
+
+                if st.session_state.pop(
+                    "mypref_phone_saved",
+                    False,
+                ):
+                    st.success(
+                        "전화번호가 변경되었습니다."
+                    )
 
             st.write("")
+
 
             # ----------------------------------------
             # 나의 조건 설정 영역
