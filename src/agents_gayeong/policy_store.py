@@ -21,19 +21,16 @@ from src.agents_gayeong import region_names
 
 STORE_PATH = os.path.join("data", "policy_store_gayeong.json")
 
-
-# ---------------------------------------------------------------
 # 읽기·쓰기 — 저장 위치 선택
 #   STORE_BACKEND=file      (기본) data/policy_store_gayeong.json 파일
 #   STORE_BACKEND=supabase  Supabase DB (클라우드 예약 실행용)
 #                           필요: SUPABASE_URL, SUPABASE_KEY, 테이블은 docs/supabase_policy_tables.sql
-# ---------------------------------------------------------------
 
 def backend():
     return os.getenv("STORE_BACKEND", "file").strip().lower()      # 실행할 때마다 읽음 (.env 로딩 순서와 무관)
 
 
-POLICY_TABLE = os.getenv("POLICY_TABLE", "policies_gayeong")
+POLICY_TABLE = os.getenv("POLICY_TABLE", "policies")
 RUN_TABLE = os.getenv("REFRESH_RUN_TABLE", "policy_refresh_runs")
 PAGE = 1000          # Supabase 한 번에 읽는 최대 건수
 BATCH = 500          # 한 번에 저장하는 건수
@@ -51,7 +48,7 @@ def save_store(store):
     return _db_save(store) if backend() == "supabase" else _file_save(store)
 
 
-# 파일 ---------------------------------------------------------------
+# 파일 
 
 def _file_load():
     if not os.path.exists(STORE_PATH):
@@ -70,7 +67,7 @@ def _file_save(store):
     os.replace(temp, STORE_PATH)        # 저장 중 끊겨도 기존 파일이 깨지지 않도록
 
 
-# Supabase -----------------------------------------------------------
+# Supabase 
 
 _client = None
 
@@ -112,9 +109,7 @@ def _db_load():
             "mode": last.get("mode"), "sources": last.get("sources") or {}, "policies": policies}
 
 
-# ---------------------------------------------------------------
 # 꺼내 쓰기 (검색 트리거·화면·메일)
-# ---------------------------------------------------------------
 
 def load_policies():
     return load_store()["policies"]
