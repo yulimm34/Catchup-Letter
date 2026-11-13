@@ -737,6 +737,342 @@ def make_calendar(year, month, policies=None):
     return "".join(html)
 
 
+# ============================================================
+# 신청 달력 날짜 클릭 기능
+# ============================================================
+
+def render_interactive_calendar(year, month, policies):
+    """
+    Streamlit 버튼으로 클릭 가능한 달력을 만든다.
+
+    기존 달력과 같은 색상을 사용한다.
+    """
+
+    events = calendar_policy_events(policies)
+
+    cal = calendar.Calendar(firstweekday=6)
+    weeks = cal.monthdatescalendar(year, month)
+
+    weekdays = ["일", "월", "화", "수", "목", "금", "토"]
+
+    today = date.today()
+
+    # 버튼별 날짜 색상을 CSS로 지정한다.
+    styles = [
+        """
+        <style>
+        .st-key-mypage_interactive_calendar
+        [data-testid="stHorizontalBlock"] {
+            gap: 3px !important;
+        }
+
+        .st-key-mypage_interactive_calendar button {
+            width: 100% !important;
+            min-height: 38px !important;
+            border: 0 !important;
+            border-radius: 10px !important;
+            background: transparent !important;
+            box-shadow: none !important;
+            padding: 3px !important;
+        }
+
+        .st-key-mypage_interactive_calendar button p {
+            color: #303030 !important;
+            font-size: 12px !important;
+            font-weight: 650 !important;
+        }
+
+        .st-key-mypage_interactive_calendar button:hover {
+            filter: brightness(.97);
+        }
+
+        .mypage-click-weekday {
+            min-height: 36px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 12px;
+            font-weight: 850;
+            color: #252525;
+        }
+
+        .mypage-click-weekday.sun {
+            color: #F02631;
+        }
+
+        .mypage-click-weekday.sat {
+            color: #4273ED;
+        }
+
+        .mypage-click-muted {
+            min-height: 38px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: #CACACA;
+            font-size: 12px;
+        }
+
+        .mypage-selected-event {
+            margin-top: 9px;
+            padding: 12px;
+            border: 1px solid #F1E8EA;
+            border-radius: 11px;
+            background: #FFF9FA;
+        }
+
+        .mypage-selected-event-title {
+            font-size: 12px;
+            font-weight: 850;
+            line-height: 1.6;
+            color: #252525;
+        }
+
+        .mypage-selected-event-detail {
+            font-size: 11px;
+            color: #E9282D;
+            margin-top: 5px;
+        }
+        </style>
+        """
+    ]
+
+    selected_date = st.session_state.get(
+        "mypage_selected_date"
+    )
+
+    # 각 날짜의 디자인을 계산한다.
+    for week in weeks:
+        for day in week:
+
+            if day.month != month:
+                continue
+
+            is_start = False
+            is_deadline = False
+            in_period = False
+
+            for event in events:
+                start = event["start"]
+                end = event["end"]
+
+                if start == day:
+                    is_start = True
+
+                if end == day:
+                    is_deadline = True
+
+                if (
+                    start is not None
+                    and end is not None
+                    and start <= end
+                    and start <= day <= end
+                ):
+                    in_period = True
+
+            bg = "transparent"
+            fg = "#303030"
+            outline = "none"
+
+            if in_period:
+                bg = "#FFF0F2"
+                fg = "#A83E4C"
+
+            if is_deadline:
+                bg = "#EF2935"
+                fg = "#FFFFFF"
+
+            elif day == today:
+                bg = "#EF2935"
+                fg = "#FFFFFF"
+
+            if is_start and not is_deadline:
+                outline = "2px solid #9333EA"
+
+            # 선택한 날짜에는 검은색 테두리
+            if selected_date == day.isoformat():
+                outline = "2px solid #252525"
+
+            key = (
+                f"mypage_day_{day.year}_"
+                f"{day.month}_{day.day}"
+            )
+
+            styles.append(f"""
+            .st-key-{key} button {{
+                background: {bg} !important;
+                outline: {outline} !important;
+                outline-offset: -2px !important;
+            }}
+
+            .st-key-{key} button p {{
+                color: {fg} !important;
+                -webkit-text-fill-color: {fg} !important;
+            }}
+            """)
+
+    # 기본 CSS의 닫는 태그를 제거해
+    # 날짜별 CSS까지 하나의 style 태그로 묶는다.
+    styles[0] = styles[0].replace(
+        "</style>",
+        ""
+    )
+
+    styles.append("</style>")
+
+    st.html("".join(styles))
+
+    with st.container(
+        key="mypage_interactive_calendar"
+    ):
+        # 요일
+        cols = st.columns(7, gap="small")
+
+        for i, weekday in enumerate(weekdays):
+            with cols[i]:
+                cls = ""
+
+                if i == 0:
+                    cls = " sun"
+                elif i == 6:
+                    cls = " sat"
+
+                st.html(
+                    f'<div class="mypage-click-weekday{cls}">'
+                    f'{weekday}</div>'
+                )
+
+        # 날짜
+        for week in weeks:
+            cols = st.columns(7, gap="small")
+
+            for i, day in enumerate(week):
+                with cols[i]:
+
+                    if day.month != month:
+                        st.html(
+                            '<div class="mypage-click-muted">'
+                            f'{day.day}</div>'
+                        )
+                        continue
+
+                    key = (
+                        f"mypage_day_{day.year}_"
+                        f"{day.month}_{day.day}"
+                    )
+
+                    if st.button(
+                        str(day.day),
+                        key=key,
+                        use_container_width=True,
+                    ):
+                        st.session_state[
+                            "mypage_selected_date"
+                        ] = day.isoformat()
+
+
+def render_selected_day_policies(policies):
+    """
+    클릭한 날짜에 해당하는 스크랩 정책을
+    달력 아래에 표시한다.
+    """
+
+    selected = st.session_state.get(
+        "mypage_selected_date"
+    )
+
+    if not selected:
+        st.caption(
+            "달력의 날짜를 클릭하면 "
+            "해당 날짜의 정책을 확인할 수 있어요."
+        )
+        return
+
+    try:
+        chosen = date.fromisoformat(selected)
+    except ValueError:
+        return
+
+    matches = []
+
+    for event in calendar_policy_events(policies):
+
+        start = event["start"]
+        end = event["end"]
+
+        status = None
+
+        # 마감일을 가장 우선해서 표시
+        if end == chosen:
+            status = "신청 마감일"
+
+        elif start == chosen:
+            status = "신청 시작일"
+
+        elif (
+            start is not None
+            and end is not None
+            and start <= end
+            and start <= chosen <= end
+        ):
+            status = "신청기간 중"
+
+        if status:
+            matches.append((event, status))
+
+    st.html(f"""
+    <div style="
+        margin-top:14px;
+        margin-bottom:9px;
+        font-size:13px;
+        font-weight:850;
+        color:#252525;
+    ">
+        {chosen.year}년 {chosen.month}월
+        {chosen.day}일 정책 일정
+    </div>
+    """)
+
+    if not matches:
+        st.caption(
+            "이 날짜에 신청 일정이 있는 "
+            "스크랩 정책이 없어요."
+        )
+        return
+
+    for event, status in matches:
+
+        title = escape(event["title"])
+
+        start = event["start"]
+        end = event["end"]
+
+        start_text = (
+            start.isoformat()
+            if start else "시작일 미확인"
+        )
+
+        end_text = (
+            end.isoformat()
+            if end else "마감일 미확인"
+        )
+
+        st.html(f"""
+        <div class="mypage-selected-event">
+            <div class="mypage-selected-event-title">
+                {title}
+            </div>
+
+            <div class="mypage-selected-event-detail">
+                {status}
+                · {start_text} ~ {end_text}
+            </div>
+        </div>
+        """)
+
+
+
+
 def upcoming_policy_events(policies):
     """오늘 이후의 신청 시작 및 마감 일정을 조회합니다."""
 
@@ -1269,12 +1605,14 @@ with st.container(key="catchup_mypage"):
                 year = st.session_state["mypage_year"]
                 month = st.session_state["mypage_month"]
 
-                st.html(
-                    make_calendar(
-                        year,
-                        month,
-                        calendar_policies,
-                    )
+                render_interactive_calendar(
+                    year,
+                    month,
+                    calendar_policies,
+                )
+
+                render_selected_day_policies(
+                    calendar_policies
                 )
 
                 # 달력 범례
