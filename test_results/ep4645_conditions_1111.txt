@@ -1,0 +1,7 @@
+employment ['미취업자', '단기근로자']
+education None
+major None
+special_target None
+marital None
+income {'text': '', 'type': None, 'value': None}
+apply_type 마감

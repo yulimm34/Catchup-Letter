@@ -1,0 +1,16 @@
+test_extra_search_and_output_format (tests.test_collector_agent.CollectorFlowTest.test_extra_search_and_output_format) ... ok
+test_extra_search_limit (tests.test_collector_agent.CollectorFlowTest.test_extra_search_limit) ... ok
+test_failure_returns_failed (tests.test_collector_agent.CollectorFlowTest.test_failure_returns_failed) ... ok
+test_invented_policy_is_blocked (tests.test_collector_agent.CollectorFlowTest.test_invented_policy_is_blocked) ... ok
+test_progress_error_does_not_stop_agent (tests.test_collector_agent.CollectorFlowTest.test_progress_error_does_not_stop_agent) ... ok
+test_codes_to_names (tests.test_collector_agent.RegionNamesTest.test_codes_to_names) ... ok
+test_normalize_name (tests.test_collector_agent.RegionNamesTest.test_normalize_name) ... ok
+test_region_overlaps (tests.test_collector_agent.RegionNamesTest.test_region_overlaps) ... ok
+test_category_mapping (tests.test_collector_agent.SchemaTest.test_category_mapping) ... ok
+test_missing_and_allowed_values (tests.test_collector_agent.SchemaTest.test_missing_and_allowed_values) ... ok
+test_past_end_date_becomes_closed (tests.test_collector_agent.SchemaTest.test_past_end_date_becomes_closed) ... ok
+
+----------------------------------------------------------------------
+Ran 11 tests in 0.005s
+
+OK
