@@ -1,35 +1,76 @@
-# 케첩레터 오케스트레이터 뼈대 (D 담당)
+# 오케스트레이터 (D 담당 · 김서영)
 
-데이터 형식 합의안(2026-11-10)을 코드로 옮기고, LangGraph 그래프 2개를 stub으로 조립한 것.
+에이전트들을 정해진 순서로 실행하고, 각 단계의 응답 status 를 보고 다음 행동
+(진행 · 재시도 · 되묻기 · 중단)을 정한다. 실패하면 어느 단계에서 무엇이 잘못됐는지
+화면에 전달한다. LangGraph 로 구성했다.
 
-## 실행 방법
+## 화면(Streamlit)에서 쓰는 방법
 
-```bash
-pip install pydantic langgraph
-python run_demo.py
+```python
+from orchestrator.graphs.search_graph import run_search
+from orchestrator.detail import get_detail_summary
+from orchestrator.graphs.mail_graph import start_newsletter, approve_newsletter
+
+# 1) 검색 — 목록 화면
+result = run_search(conditions, keyword="자격증", mode="fast")
+result["status"]                  # success / insufficient_results / need_user_input / failed
+result["data"]["results"]         # 정책별 judgement·reasons
+result["data"]["searched_sources"]  # 어디까지 찾아봤는지
+result["message"]                 # 사용자에게 보여줄 한 줄
+
+# 되묻기(need_user_input)면 질문을 보여주고, 답을 넣어 다시 부른다
+question = result["data"]["question_to_user"]
+conditions["extra_info"] = {"무주택": True}
+result = run_search(conditions, keyword="자격증", mode="precise")
+
+# 2) 정책 상세의 'AI 요약' 버튼
+detail = get_detail_summary(policy_id)
+
+# 3) 소식지 — 승인 전까지만 만들고 멈춘다
+started = start_newsletter(user, scraps, policies, thread_id=user["user_id"])
+if started["status"] == "waiting":
+    ask = started["ask"]          # 승인 화면에 보여줄 제목·수신자·정책 목록
+    final = approve_newsletter(True, approver="김서영",
+                               thread_id=user["user_id"], graph=started["graph"])
 ```
 
-수집 그래프 → 검색 그래프가 순서대로 돌고, 웹에 돌려줄 최종 JSON이 출력되면 정상.
+진행 상태를 실시간으로 보여주려면 `on_progress=` 에 함수를 넘기면 된다.
+끝난 뒤에는 `result["data"]["steps"]` 에 전체 기록이 남는다.
 
-## 파일 구성
+```python
+run_search(conditions, on_progress=lambda e: st.write(e["message"]))
+```
 
-| 파일 | 내용 | 누가 보나 |
-| --- | --- | --- |
-| `schemas.py` | 합의안의 정책 데이터·사용자 프로필·에이전트 응답 형식 (Pydantic) | 전원 — 모든 함수의 입출력은 이 모델 사용 |
-| `exceptions.py` | `RetryableError`(재시도 가능) / `FatalError`(재시도 무의미) | 전원 — 에러는 둘 중 하나로 raise |
-| `repository.py` | 저장소 인터페이스 + 가짜 저장소 + 샘플 정책 3건 | A(저장), B(조회), C(실제 DB 버전 구현) |
-| `graphs/collect_graph.py` | 수집→정제→요약→저장 (하루 1회) | A, 요약 담당 |
-| `graphs/search_graph.py` | 조회→매칭→분기→결과 (검색마다), status 4종 분기 포함 | B, C |
-| `run_demo.py` | 전체 실행 데모 | 전원 |
+## 수집 트리거 (매일 00:00)
 
-## 팀원에게 부탁하는 것
+```bash
+python -m orchestrator.schedule              # 매일 00:00 실행
+python -m orchestrator.schedule --once       # 지금 한 번 (시연용)
+python -m orchestrator.schedule --once --use-cache --limit 5
+```
 
-- **[stub]이라고 표시된 함수 내용만 각자 진짜 로직으로 교체**하면 됩니다. 함수의 입력·출력 타입(`schemas.py`의 모델)은 바꾸지 말고, 바꿔야 하면 D(서영)에게 먼저 말해 주세요.
-- DB에 직접 접근하지 말고 `repository.py`의 메서드만 써 주세요.
-- "검색결과 없음"은 에러가 아니라 빈 리스트 반환입니다.
+## 파일
 
-## 아직 임시인 것 (회의 안건)
+| 파일 | 역할 |
+| --- | --- |
+| `common.py` | 진행 기록(Progress), 응답 틀, status 상수, 예외 |
+| `graphs/collect_graph.py` | refresh → 한 줄 요약 (매일 00:00) |
+| `graphs/search_graph.py` | collect → match → 결과 (사용자 검색마다) |
+| `graphs/mail_graph.py` | 초안 → **승인 대기(interrupt)** → 발송 |
+| `detail.py` | 정책 상세 AI 요약 (분기 없는 단일 호출이라 그래프 아님) |
+| `schedule.py` | 매일 00:00 트리거 |
+| `run_demo.py` | 전체 흐름 확인용 |
 
-- `MAX_RETRY = 1` (추가 탐색 횟수, 1회/2회 미확정)
-- 요약은 수집 흐름에서 미리 생성해 저장하는 방식으로 가정함
-- 메일 발송 그래프는 아직 없음 (매칭 함수 재사용 + 승인 interrupt로 다음에 추가)
+## 분기 규칙
+
+| status | 오케스트레이터의 다음 행동 |
+| --- | --- |
+| `success` | 다음 단계 실행 |
+| `insufficient_results` | 수집 재탐색 1회(`MAX_RETRY`), 그래도 없으면 확인한 출처와 함께 '결과 없음' |
+| `need_user_input` | 질문을 화면에 돌려주고 종료. 답을 `extra_info` 에 넣어 재호출 |
+| `failed` | 어느 단계에서 실패했는지 메시지에 담아 종료 (수집 실패 시 전날 저장분 사용 안내) |
+
+## 정해야 할 것
+
+- `MAX_RETRY` 재탐색 횟수 1회 / 2회 (현재 1)
+- 소식지 승인 화면을 어디에 둘지 (지금은 `start_newsletter` → `approve_newsletter` 두 번 호출)

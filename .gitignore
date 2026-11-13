@@ -46,4 +46,6 @@ Thumbs.db
 
 # 메일 발송 기록과 시험 소식지 (사용자 정보)
 data/mail_sent_log.json
-test_results/mail/
+test_results/mail/data/
+out/
+data/
