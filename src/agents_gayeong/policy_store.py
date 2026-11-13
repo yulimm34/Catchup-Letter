@@ -33,7 +33,7 @@ def backend():
     return os.getenv("STORE_BACKEND", "file").strip().lower()      # 실행할 때마다 읽음 (.env 로딩 순서와 무관)
 
 
-POLICY_TABLE = os.getenv("POLICY_TABLE", "policies_gayeong")
+POLICY_TABLE = os.getenv("POLICY_TABLE", "policies")
 RUN_TABLE = os.getenv("REFRESH_RUN_TABLE", "policy_refresh_runs")
 PAGE = 1000          # Supabase 한 번에 읽는 최대 건수
 BATCH = 500          # 한 번에 저장하는 건수
