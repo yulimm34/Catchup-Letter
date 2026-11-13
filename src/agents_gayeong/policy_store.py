@@ -79,7 +79,10 @@ def _db():
     global _client
     if _client is None:
         from supabase import create_client
-        _client = create_client(os.environ["SUPABASE_URL"], os.environ["SUPABASE_KEY"])
+        key = os.getenv("SUPABASE_KEY") or os.getenv("SUPABASE_SECRET_KEY")    # 새 키 이름도 인식
+        if not key:
+            raise RuntimeError(".env 에 SUPABASE_SECRET_KEY(또는 SUPABASE_KEY)가 없습니다.")
+        _client = create_client(os.environ["SUPABASE_URL"], key)
     return _client
 
 
@@ -121,6 +124,9 @@ def load_policies():
 
 
 def get_policy(policy_id):
+    if backend() == "supabase":                     # DB 는 1건만 바로 조회 (전체를 읽지 않음)
+        rows = _db().table(POLICY_TABLE).select("*").eq("policy_id", policy_id).limit(1).execute().data
+        return {k: v for k, v in rows[0].items() if k != "refreshed_at"} if rows else None
     return next((p for p in load_policies() if p["policy_id"] == policy_id), None)
 
 
@@ -166,6 +172,59 @@ def search_policies(keyword, region=None, source=None, limit=10, policies=None):
     return found[:limit] if limit else found
 
 
+def update_summary(policy_id, summary):
+    """요약 에이전트가 만든 요약을 그 정책의 summary 칸에 저장한다."""
+    if backend() == "supabase":
+        _db().table(POLICY_TABLE).update({"summary": summary}).eq("policy_id", policy_id).execute()
+        return True
+    store = _file_load()
+    for policy in store["policies"]:
+        if policy["policy_id"] == policy_id:
+            policy["summary"] = summary
+            _file_save(store)
+            return True
+    return False
+
+
+def update_summaries(summaries):
+    """여러 정책의 summary 를 한 번에 저장한다. summaries: {policy_id: summary}"""
+    if not summaries:
+        return 0
+    if backend() == "supabase":
+        for policy_id, summary in summaries.items():
+            _db().table(POLICY_TABLE).update({"summary": summary}).eq("policy_id", policy_id).execute()
+        return len(summaries)
+    store = _file_load()
+    count = 0
+    for policy in store["policies"]:
+        if policy["policy_id"] in summaries:
+            policy["summary"] = summaries[policy["policy_id"]]
+            count += 1
+    _file_save(store)
+    return count
+
+
 def needs_summary(policies=None):
     """요약이 아직 없는 정책 목록 (요약 에이전트가 사용). 매일 교체되므로 그날 처음 검색된 정책은 요약이 없다."""
     return [p for p in (policies if policies is not None else load_policies()) if not p.get("summary")]
+
+
+def status_badge(policy, today=None):
+    """정책 카드의 상태 배지: 종료 / 확인 필요 / 상시 / 예정 / 진행중 (기준일: 한국 시간 오늘)."""
+    from src.agents_gayeong import schema
+    today = today or schema.base_date()
+    kind, start, end = policy.get("apply_type"), policy.get("apply_start"), policy.get("apply_end")
+    if kind == "마감" or (end and end < today):
+        return "종료"
+    if kind == "상시":
+        return "상시"
+    if kind == "기간":
+        if start and start > today:
+            return "예정"
+        return "진행중"
+    return "확인 필요"
+
+
+def location():
+    """지금 저장 위치 (실행 결과 표시용)."""
+    return f"Supabase 테이블 {POLICY_TABLE}" if backend() == "supabase" else os.path.abspath(STORE_PATH)

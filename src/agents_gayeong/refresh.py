@@ -181,4 +181,4 @@ if __name__ == "__main__":
     print(f"상태: {result['status']} · {result['message']}")
     for name, info in result["data"]["sources"].items():
         print(f"  - {name}: {info['count']}건 · {'오늘 것으로 교체' if info['replaced'] else '전날 유지'} · {info['note']}")
-    print(f"저장 위치: {os.path.abspath(policy_store.STORE_PATH)}")
+    print(f"저장 위치: {policy_store.location()}")
