@@ -53,3 +53,6 @@ data/mail_sent_log.json
 test_results/mail/data/
 out/
 data/
+
+
+.venv312/

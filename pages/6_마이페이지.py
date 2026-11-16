@@ -1,4 +1,3 @@
-
 import calendar
 from datetime import date
 from pathlib import Path
@@ -608,58 +607,95 @@ def move_month(year, month, amount):
 
 
 def parse_calendar_date(value):
-    """정책 날짜를 date 객체로 변환합니다."""
+    """ISO, YYYYMMDD, 한국어 날짜 문자열을 안전하게 읽는다."""
+    from datetime import datetime
+    import re
 
+    if isinstance(value, datetime):
+        return value.date()
     if isinstance(value, date):
         return value
-
     if value is None:
         return None
 
-    try:
-        return date.fromisoformat(
-            str(value)[:10]
-        )
-    except (TypeError, ValueError):
+    text = str(value).strip()
+    if not text or text.lower() in ("none", "nan", "nat"):
         return None
+
+    # 2026-11-16, 2026.11.16, 2026년 11월 16일
+    match = re.search(
+        r"(?<!\d)(20\d{2})\s*[년./-]\s*(\d{1,2})\s*[월./-]\s*(\d{1,2})\s*일?(?!\d)",
+        text,
+    )
+    if match:
+        try:
+            return date(*map(int, match.groups()))
+        except ValueError:
+            return None
+
+    # 20261116
+    match = re.search(r"(?<!\d)(20\d{6})(?!\d)", text)
+    if match:
+        try:
+            return datetime.strptime(match.group(1), "%Y%m%d").date()
+        except ValueError:
+            return None
+
+    return None
+
+
+def _first_policy_date(policy, fields):
+    for field in fields:
+        result = parse_calendar_date(policy.get(field))
+        if result is not None:
+            return result
+    return None
 
 
 def calendar_policy_events(policies):
-    """스크랩한 정책의 신청 일정을 추출합니다."""
+    """스크랩 정책의 신청 시작일·마감일을 여러 DB 필드에서 추출한다."""
+    import re
 
     events = []
-
     for policy in policies:
+        start = _first_policy_date(policy, (
+            "application_start", "application_start_date",
+            "apply_start_date", "start_date", "apply_start",
+        ))
+        end = _first_policy_date(policy, (
+            "application_end", "application_end_date",
+            "apply_end_date", "end_date", "deadline", "apply_end",
+        ))
 
-        start = parse_calendar_date(
-            policy.get("application_start")
+        # 날짜가 분리 저장되지 않은 경우 신청기간 문자열에서 보충 / 날짜 두 개가 명시돼 있을 때만 시작 및 종료로 사용
+        period = str(policy.get("application_period_text") or "")
+        date_tokens = re.findall(
+            r"(?<!\d)20\d{2}\s*[년./-]\s*\d{1,2}\s*[월./-]\s*\d{1,2}\s*일?"
+            r"|(?<!\d)20\d{6}(?!\d)",
+            period,
         )
-
-        end = parse_calendar_date(
-            policy.get("application_end")
-        )
+        parsed_dates = [parse_calendar_date(x) for x in date_tokens]
+        parsed_dates = [d for d in parsed_dates if d is not None]
+        if len(parsed_dates) >= 2:
+            if start is None:
+                start = parsed_dates[0]
+            if end is None:
+                end = parsed_dates[-1]
 
         if start is None and end is None:
             continue
 
         events.append({
             "policy_id": policy.get("policy_id"),
-            "title": str(
-                policy.get("policy_name")
-                or "정책명 확인 필요"
-            ),
+            "title": str(policy.get("policy_name") or "정책명 확인 필요"),
             "start": start,
             "end": end,
         })
-
     return events
 
 
 def make_calendar(year, month, policies=None):
-    """
-    스크랩 정책의 신청 시작일, 기간,
-    마감일을 표시하는 달력입니다.
-    """
+    """스크랩 정책의 신청 시작일, 기간, 마감일을 표시하는 달력입니다."""
 
     events = calendar_policy_events(
         policies or []
@@ -750,11 +786,7 @@ def make_calendar(year, month, policies=None):
 
     return "".join(html)
 
-
-# ============================================================
 # 신청 달력 날짜 클릭 기능
-# ============================================================
-
 def render_interactive_calendar(year, month, policies):
     """
     Streamlit 버튼으로 클릭 가능한 달력을 만든다.
@@ -771,7 +803,7 @@ def render_interactive_calendar(year, month, policies):
 
     today = date.today()
 
-    # 버튼별 날짜 색상을 CSS로 지정한다.
+    # 버튼별 날짜 색상을 CSS로 지정
     styles = [
         """
         <style>
@@ -925,8 +957,7 @@ def render_interactive_calendar(year, month, policies):
             }}
             """)
 
-    # 기본 CSS의 닫는 태그를 제거해
-    # 날짜별 CSS까지 하나의 style 태그로 묶는다.
+    # 기본 CSS의 닫는 태그를 제거해 날짜별 CSS까지 하나의 style 태그로 묶음
     styles[0] = styles[0].replace(
         "</style>",
         ""
@@ -987,8 +1018,7 @@ def render_interactive_calendar(year, month, policies):
 
 def render_selected_day_policies(policies):
     """
-    클릭한 날짜에 해당하는 스크랩 정책을
-    달력 아래에 표시한다.
+    클릭한 날짜에 해당하는 스크랩 정책을 달력 아래에 표시
     """
 
     selected = st.session_state.get(
@@ -1170,43 +1200,26 @@ def render_upcoming_schedules(policies):
         </div>
         """)
 
-
-
 # Supabase - 내가 저장한 정책 조회
 def load_my_saved_policies():
-    """
-    로그인한 사용자의 스크랩 ID를 조회하고
-    전체 정책 데이터와 연결한다.
-
-    반환:
-        list[dict]
-    """
-
-    saved_ids = [
-        str(policy_id)
-        for policy_id in get_saved_ids()
-    ]
-
+    """현재 사용자의 스크랩 ID를 정책 DB 레코드에 연결한다."""
+    saved_ids = [str(pid) for pid in get_saved_ids()]
     if not saved_ids:
         return []
 
     all_policies = get_policies()
+    # get_policies()가 pandas.DataFrame을 반환하는 경우도 지원
+    if hasattr(all_policies, "to_dict") and hasattr(all_policies, "columns"):
+        rows = all_policies.to_dict(orient="records")
+    else:
+        rows = list(all_policies or [])
 
     policy_map = {
         str(policy["policy_id"]): policy
-        for policy in all_policies
-        if policy.get("policy_id") is not None
+        for policy in rows
+        if isinstance(policy, dict) and policy.get("policy_id") is not None
     }
-
-    result = []
-
-    for policy_id in saved_ids:
-        policy = policy_map.get(policy_id)
-
-        if policy is not None:
-            result.append(policy)
-
-    return result
+    return [policy_map[pid] for pid in saved_ids if pid in policy_map]
 
 
 def safe_policy_link(value):
@@ -1403,8 +1416,21 @@ def render_saved_policies():
                                     "스크랩 해제에 실패했습니다."
                                 )
 
-                official_url = safe_policy_link(
-                    policy.get("source_url")
+                # 검색 페이지와 동일한 공식 링크 후보를 사용
+                official_url = next(
+                    (
+                        candidate
+                        for field in (
+                            "source_url", "original_url", "official_url",
+                            "policy_url", "detail_url", "reference_url",
+                            "source_link", "detail_link", "policy_link",
+                            "url", "link", "application_url", "apply_url",
+                            "사이트링크", "참고사이트", "원문URL",
+                            "원문링크", "상세URL",
+                        )
+                        if (candidate := safe_policy_link(policy.get(field)))
+                    ),
+                    None,
                 )
 
                 if official_url:
@@ -1787,10 +1813,7 @@ with st.container(key="catchup_mypage"):
         </style>
         """)
 
-        # ------------------------------------
         # 로그인 확인
-        # ------------------------------------
-
         if not is_logged_in():
             st.warning(
                 "소식지 설정은 로그인 후 이용할 수 있습니다."
@@ -1806,10 +1829,7 @@ with st.container(key="catchup_mypage"):
                 )
                 st.stop()
 
-            # --------------------------------
             # Supabase 설정 불러오기
-            # --------------------------------
-
             try:
                 saved_settings = (
                     get_newsletter_preferences()
@@ -1822,10 +1842,7 @@ with st.container(key="catchup_mypage"):
                 st.caption(str(error))
                 st.stop()
 
-            # --------------------------------
             # 사용자별 세션 초기화
-            # --------------------------------
-
             session_owner = (
                 st.session_state.get(
                     "newsletter_settings_owner"
@@ -1834,8 +1851,7 @@ with st.container(key="catchup_mypage"):
 
             if session_owner != user_id:
 
-                # 다른 회원이 로그인했으면
-                # 이전 회원의 입력값을 제거한다.
+                # 다른 회원이 로그인했으면 이전 회원의 입력값을 제거
                 for key in [
                     "newsletter_frequency",
                     "newsletter_type",
@@ -1871,10 +1887,7 @@ with st.container(key="catchup_mypage"):
                 if key not in st.session_state:
                     st.session_state[key] = value
 
-            # --------------------------------
             # 초기화 함수
-            # --------------------------------
-
             def reset_newsletter_draft():
                 """
                 화면 입력값만 기본값으로 초기화한다.
@@ -1903,10 +1916,7 @@ with st.container(key="catchup_mypage"):
                     "newsletter_refused"
                 ] = not defaults["email_enabled"]
 
-            # --------------------------------
             # 설정 입력 폼
-            # --------------------------------
-
             with st.form(
                 key="newsletter_settings_form",
                 border=False,
@@ -2096,10 +2106,7 @@ with st.container(key="catchup_mypage"):
                             )
                         )
 
-            # --------------------------------
             # 초기화 안내
-            # --------------------------------
-
             if reset_clicked:
                 st.info(
                     "입력값을 기본값으로 초기화했습니다. "
@@ -2107,10 +2114,7 @@ with st.container(key="catchup_mypage"):
                     "'설정 저장'을 눌러 주세요."
                 )
 
-            # --------------------------------
             # Supabase 설정 저장
-            # --------------------------------
-
             if save_clicked:
 
                 try:
@@ -2156,10 +2160,7 @@ with st.container(key="catchup_mypage"):
 
     elif st.session_state["mypage_tab"] == "개인정보 설정":
 
-        # --------------------------------------------
         # 개인정보 설정 전용 디자인
-        # --------------------------------------------
-
         st.html("""
         <style>
         .mypref-heading {
@@ -2223,10 +2224,7 @@ with st.container(key="catchup_mypage"):
         </style>
         """)
 
-        # --------------------------------------------
         # 로그인 확인
-        # --------------------------------------------
-
         if not is_logged_in():
             st.warning(
                 "개인정보 설정은 로그인 후 이용할 수 있습니다."
@@ -2242,10 +2240,7 @@ with st.container(key="catchup_mypage"):
                 )
                 st.stop()
 
-            # ----------------------------------------
             # 기존 회원 프로필 조회
-            # ----------------------------------------
-
             profile = {}
 
             try:
@@ -2271,10 +2266,7 @@ with st.container(key="catchup_mypage"):
                 or ""
             )
 
-            # ----------------------------------------
             # 기존 맞춤정책 조건 조회
-            # ----------------------------------------
-
             try:
                 preferences = get_user_preferences() or {}
 
@@ -2285,10 +2277,7 @@ with st.container(key="catchup_mypage"):
                 st.caption(str(error))
                 st.stop()
 
-            # ----------------------------------------
             # 검색 페이지와 동일한 선택 항목
-            # ----------------------------------------
-
             region_options = [
                 "전체", "서울", "경기", "인천", "부산",
                 "대구", "대전", "광주", "울산", "세종",
@@ -2327,10 +2316,7 @@ with st.container(key="catchup_mypage"):
                 "참여·기타",
             ]
 
-            # ----------------------------------------
             # 저장값을 화면용 세션에 불러오기
-            # ----------------------------------------
-
             key_prefix = "mypref_"
 
             defaults = {
@@ -2396,8 +2382,7 @@ with st.container(key="catchup_mypage"):
 
                     st.session_state[widget_key] = value
 
-            # 저장값이 현재 선택지와 달라도
-            # 위젯 오류가 나지 않도록 정리
+            # 저장값이 현재 선택지와 달라도 위젯 오류가 나지 않도록 정리
             for field, options, fallback in [
                 ("region", region_options, "전체"),
                 ("marital", marriage_options, "전체"),
@@ -2426,14 +2411,7 @@ with st.container(key="catchup_mypage"):
                     values or [fallback]
                 )
 
-            # ----------------------------------------
             # 기본 정보 영역
-            # ----------------------------------------
-
-
-
-            # CATCHUP_PROFILE_DISPLAY_FIX_V1
-
             st.html("""
             <style>
 
@@ -2496,10 +2474,7 @@ with st.container(key="catchup_mypage"):
             </style>
             """)
 
-            # ------------------------------------
             # 회원정보 표시값 준비
-            # ------------------------------------
-
             display_name = (
                 profile.get("name") or ""
             )
@@ -2508,9 +2483,7 @@ with st.container(key="catchup_mypage"):
                 profile.get("phone") or ""
             )
 
-            # profiles에 정보가 없다면
-            # 회원가입 당시 Auth에 저장한
-            # 사용자 메타데이터도 확인한다.
+            # profiles에 정보가 없다면 회원가입 당시 Auth에 저장한 사용자 메타데이터도 확인
             if not display_name or not display_phone:
                 try:
                     auth_result = (
@@ -2545,8 +2518,6 @@ with st.container(key="catchup_mypage"):
                     # 못해도 기존 프로필 조회값 유지
                     pass
 
-            # CATCHUP_BASIC_INFO_V1
-
             with st.container(
                 key="mypref_panel_basic"
             ):
@@ -2561,10 +2532,7 @@ with st.container(key="catchup_mypage"):
                 </div>
                 """)
 
-                # ------------------------------------
                 # 이메일 (수정 불가)
-                # ------------------------------------
-
                 st.text_input(
                     "아이디 (이메일)",
                     value=email,
@@ -2572,10 +2540,7 @@ with st.container(key="catchup_mypage"):
                     key="mypref_email_display",
                 )
 
-                # ------------------------------------
                 # 이름 (수정 불가)
-                # ------------------------------------
-
                 st.text_input(
                     "이름 (실명)",
                     value=display_name,
@@ -2583,10 +2548,7 @@ with st.container(key="catchup_mypage"):
                     key="mypref_name_display",
                 )
 
-                # ------------------------------------
                 # 사용자별 수정 상태
-                # ------------------------------------
-
                 if (
                     st.session_state.get(
                         "mypref_basic_owner"
@@ -2604,10 +2566,7 @@ with st.container(key="catchup_mypage"):
                         "mypref_edit_phone"
                     ] = False
 
-                # ------------------------------------
                 # 비밀번호 + 수정 버튼
-                # ------------------------------------
-
                 password_col, password_btn_col = (
                     st.columns(
                         [4, 1.35],
@@ -2653,10 +2612,7 @@ with st.container(key="catchup_mypage"):
                                 "mypref_edit_phone"
                             ] = False
 
-                # ------------------------------------
                 # 비밀번호 수정 폼
-                # ------------------------------------
-
                 if st.session_state.get(
                     "mypref_edit_password",
                     False,
@@ -2763,10 +2719,7 @@ with st.container(key="catchup_mypage"):
                                 )
                                 st.caption(str(error))
 
-                # ------------------------------------
                 # 전화번호 + 수정 버튼
-                # ------------------------------------
-
                 phone_col, phone_btn_col = st.columns(
                     [4, 1.35],
                     gap="small",
@@ -2809,10 +2762,7 @@ with st.container(key="catchup_mypage"):
                                 "mypref_edit_password"
                             ] = False
 
-                # ------------------------------------
                 # 전화번호 수정 폼
-                # ------------------------------------
-
                 if st.session_state.get(
                     "mypref_edit_phone",
                     False,
@@ -2914,11 +2864,7 @@ with st.container(key="catchup_mypage"):
 
             st.write("")
 
-
-            # ----------------------------------------
             # 나의 조건 설정 영역
-            # ----------------------------------------
-
             with st.container(
                 key="mypref_panel_conditions"
             ):
@@ -3027,10 +2973,7 @@ with st.container(key="catchup_mypage"):
                         use_container_width=True,
                     )
 
-                # ------------------------------------
                 # Supabase 저장
-                # ------------------------------------
-
                 if submitted:
 
                     try:

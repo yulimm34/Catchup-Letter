@@ -1,5 +1,6 @@
 import re
 import hashlib
+import json
 from datetime import date, datetime
 from pathlib import Path
 from html import escape
@@ -9,6 +10,7 @@ import pandas as pd
 import streamlit as st
 
 from src.database import get_policies
+from src.agent_search_bridge import run_ai_policy_search
 from src.user_preferences import (
     save_user_preferences,
     get_current_user_id,
@@ -873,6 +875,116 @@ button[data-testid="stBaseButton-primary"]::before {
     }
 }
 
+
+/* CATCHUP_AI_STYLE_FIX_V1 */
+
+/* AI 조건 매칭 실행 버튼 */
+.st-key-policy_agent_match_button button {
+    background: #EF1420 !important;
+    background-color: #EF1420 !important;
+    border: 1px solid #EF1420 !important;
+    border-radius: 12px !important;
+    min-height: 44px !important;
+    box-shadow: none !important;
+}
+
+.st-key-policy_agent_match_button button p,
+.st-key-policy_agent_match_button button span {
+    color: #FFFFFF !important;
+    -webkit-text-fill-color: #FFFFFF !important;
+    font-weight: 850 !important;
+}
+
+.st-key-policy_agent_match_button button:hover {
+    background: #D90E1B !important;
+    border-color: #D90E1B !important;
+}
+
+/* 정책 카드 펼침 영역 */
+[class*="st-key-policy_card_"]
+[data-testid="stExpander"] {
+    background: #FFFFFF !important;
+    border: 1px solid #E5E5E5 !important;
+    border-radius: 10px !important;
+    overflow: hidden;
+}
+
+[class*="st-key-policy_card_"]
+[data-testid="stExpander"] details {
+    background: #FFFFFF !important;
+    color: #222222 !important;
+}
+
+[class*="st-key-policy_card_"]
+[data-testid="stExpander"] summary {
+    background: #FFFFFF !important;
+    background-color: #FFFFFF !important;
+    color: #222222 !important;
+    -webkit-text-fill-color: #222222 !important;
+}
+
+[class*="st-key-policy_card_"]
+[data-testid="stExpander"] summary:hover {
+    background: #FFF5F6 !important;
+}
+
+[class*="st-key-policy_card_"]
+[data-testid="stExpander"] summary p,
+[class*="st-key-policy_card_"]
+[data-testid="stExpander"] summary span,
+[class*="st-key-policy_card_"]
+[data-testid="stExpander"] summary svg {
+    color: #222222 !important;
+    -webkit-text-fill-color: #222222 !important;
+}
+
+[class*="st-key-policy_card_"]
+[data-testid="stExpander"] [data-testid="stExpanderDetails"] {
+    background: #FFFFFF !important;
+    color: #222222 !important;
+}
+
+[class*="st-key-policy_card_"]
+[data-testid="stExpander"] [data-testid="stExpanderDetails"] p {
+    color: #333333 !important;
+    -webkit-text-fill-color: #333333 !important;
+}
+
+
+/* ===== 정책 검색 결과: 참고 이미지형 컴팩트 카드 ===== */
+[class*="st-key-policy_card_"] {
+    padding: 15px !important;
+    min-height: 235px !important;
+    border: 1px solid #E1DEDA !important;
+    border-radius: 9px !important;
+}
+.compact-meta { display:flex; align-items:center; gap:6px; min-height:25px; }
+.compact-status { display:inline-flex; align-items:center; gap:6px; font-size:12px; font-weight:850; background:transparent !important; color:#242424 !important; white-space:nowrap; }
+.compact-status i { width:12px; height:12px; display:inline-block; border-radius:50%; background:linear-gradient(135deg,#f5697d,#e21a32); }
+.compact-status.status-close i { background:linear-gradient(135deg,#625b6b,#252333); }
+.compact-category { background:#F4F4F4; color:#666; font-size:10px; border-radius:3px; padding:2px 5px; white-space:nowrap; max-width:100px; overflow:hidden; text-overflow:ellipsis; }
+.compact-policy-title { color:#242424; font-weight:850; font-size:14px; line-height:1.45; margin:10px 0 9px; min-height:41px; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+.compact-policy-desc { color:#888; font-size:12px; line-height:1.55; min-height:55px; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; }
+.compact-policy-period { color:#292929; font-size:12px; font-weight:800; margin:12px 0 10px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.compact-policy-period span { color:#515151; font-weight:500; }
+[class*="st-key-policy_compact_ai_"] button,
+[class*="st-key-policy_compact_source_"] a,
+[class*="st-key-policy_compact_source_"] button {
+    width:100% !important; min-height:37px !important;
+    background:#FFFFFF !important; border:1px solid #DDD8D4 !important;
+    border-radius:8px !important; color:#333333 !important;
+    box-shadow:none !important; font-size:12px !important;
+}
+[class*="st-key-policy_compact_ai_"] button p,
+[class*="st-key-policy_compact_source_"] button p,
+[class*="st-key-policy_compact_source_"] a p { color:#333333 !important; font-size:12px !important; }
+[class*="st-key-policy_compact_ai_"] button:hover,
+[class*="st-key-policy_compact_source_"] a:hover { border-color:#E9282D !important; background:#FFF8F8 !important; }
+/* 판정 펼치기를 작은 보조 줄로 취급 */
+[class*="st-key-policy_card_"] [data-testid="stExpander"] { border:0 !important; margin:0 0 5px !important; }
+[class*="st-key-policy_card_"] [data-testid="stExpander"] summary { padding:4px 0 !important; min-height:26px !important; }
+[class*="st-key-policy_card_"] [data-testid="stExpander"] summary p { font-size:11px !important; color:#777 !important; }
+
 </style>
 """
 
@@ -980,15 +1092,10 @@ for key, value in DEFAULTS.items():
             else value
         )
 
-
-# ============================================================
 # Supabase에 저장한 나의 조건 자동 불러오기
-# ============================================================
-
 def sync_saved_policy_preferences():
     """
-    마이페이지에서 저장한 조건을
-    현재 맞춤정책 검색 필터에 적용한다.
+    마이페이지에서 저장한 조건을 현재 맞춤정책 검색 필터에 적용
 
     주의:
     - DB 조회만 수행한다.
@@ -1006,13 +1113,10 @@ def sync_saved_policy_preferences():
         "policy_preferences_synced_owner"
     )
 
-    # ----------------------------------------
     # 로그아웃 또는 다른 사용자 로그인
-    # ----------------------------------------
-
     if previous_user != current_user:
 
-        # 이전 계정의 필터를 유지하지 않는다.
+        # 이전 계정의 필터를 유지하지 않음
         for key, default_value in DEFAULTS.items():
 
             st.session_state[key] = (
@@ -1044,10 +1148,7 @@ def sync_saved_policy_preferences():
     if current_user is None:
         return
 
-    # ----------------------------------------
     # 저장된 사용자 조건 조회
-    # ----------------------------------------
-
     try:
         preferences = get_user_preferences()
 
@@ -1071,15 +1172,11 @@ def sync_saved_policy_preferences():
         "policy_preferences_synced_version"
     )
 
-    # 변경되지 않았다면 사용자가 검색 화면에서
-    # 일시적으로 수정한 필터를 그대로 유지
+    # 변경되지 않았다면 사용자가 검색 화면에서 일시적으로 수정한 필터를 그대로 유지
     if previous_version == version:
         return
 
-    # ----------------------------------------
     # DB 값을 기존 검색 페이지 세션 키로 변환
-    # ----------------------------------------
-
     saved_filters = preferences_to_search_filters(
         preferences
     )
@@ -1153,8 +1250,7 @@ def sync_saved_policy_preferences():
             if value in options
         ]
 
-        # '전체', '제한없음'과 다른 옵션이
-        # 동시에 선택되지 않도록 정리
+        # '전체', '제한없음'과 다른 옵션이 동시에 선택되지 않도록 정리
         if (
             default in valid_values
             and len(valid_values) > 1
@@ -1165,8 +1261,7 @@ def sync_saved_policy_preferences():
             valid_values or [default]
         )
 
-    # 기존에 실행했던 검색 조건은 초기화하여
-    # 새로운 저장 조건이 실제 검색에 반영되도록 한다.
+    # 기존에 실행했던 검색 조건은 초기화하여 새로운 저장 조건이 실제 검색에 반영되도록 함
     st.session_state.pop(
         "policy_submitted_filters",
         None,
@@ -2217,14 +2312,12 @@ def save_conditions():
         st.session_state["filter_message"] = error
         return
 
-    # 기존 검색 페이지 상태는 유지한다.
-    # DB 저장이 성공한 뒤 최종 확정한다.
+    # 기존 검색 페이지 상태는 유지 - DB 저장이 성공한 뒤 최종 확정
     saved_filters = filters.copy()
 
     if is_logged_in():
         try:
-            # 기존 build_filters()의 키 이름을
-            # Supabase 저장 함수의 입력 형식으로 변환
+            # 기존 build_filters()의 키 이름을 Supabase 저장 함수의 입력 형식으로 변환
             values = {
                 "region": filters["region"],
                 "birthdate": filters["birthdate"],
@@ -2239,8 +2332,7 @@ def save_conditions():
 
             result = save_user_preferences(values)
 
-            # 이번에 저장한 버전을 동기화 기록에 반영
-            # 현재 화면의 입력값을 불필요하게 덮어쓰지 않음
+            # 이번에 저장한 버전을 동기화 기록에 반영 - 현재 화면의 입력값을 불필요하게 덮어쓰지 않음
             user_id = get_current_user_id()
 
             st.session_state[
@@ -2316,207 +2408,394 @@ def update_scrap(policy_id):
             "Supabase 연결을 확인해 주세요."
         )
 
+# Summary Agent가 Supabase에 저장한 결과 조회
 
-# 14. 정책 카드
+@st.cache_data(ttl=300, show_spinner=False)
+def load_policy_ai_summary(policy_id):
+    """
+    policies.summary 조회.
+
+    카드와 상세정보가 같은 데이터를 사용한다.
+    5분간 조회 결과를 캐시하여 반복 호출을 줄인다.
+
+    읽기 전용이므로 요약을 새로 생성하거나
+    DB에 저장하지 않는다.
+    """
+
+    if not policy_id:
+        return {}
+
+    from src.supabase_client import get_supabase
+
+    try:
+        response = (
+            get_supabase()
+            .table("policies")
+            .select("summary")
+            .eq("policy_id", str(policy_id))
+            .limit(1)
+            .execute()
+        )
+
+        rows = response.data or []
+
+        if not rows:
+            return {}
+
+        summary = rows[0].get("summary") or {}
+
+        # Supabase 컬럼이 text로 저장된 JSON인 경우도 처리
+        if isinstance(summary, str):
+            try:
+                summary = json.loads(summary)
+            except (ValueError, TypeError):
+                return {}
+
+        return summary if isinstance(summary, dict) else {}
+
+    except Exception:
+        # 요약 조회에 실패하더라도 기존 정책 카드와 상세정보는 정상 표시
+        return {}
+
+def summary_display_text(value):
+    """문자열 외 데이터가 그대로 JSON으로 출력되지 않도록 한다."""
+
+    if value is None:
+        return ""
+
+    if isinstance(value, str):
+        return value.strip()
+
+    if isinstance(value, (list, tuple)):
+        return ", ".join(
+            str(item).strip()
+            for item in value
+            if item is not None and str(item).strip()
+        )
+
+    if isinstance(value, dict):
+        return ", ".join(
+            f"{key}: {summary_display_text(item)}"
+            for key, item in value.items()
+            if summary_display_text(item)
+        )
+
+    return str(value).strip()
+
+
+# 14. 정책 카드 (간결형 2버튼 레이아웃)
+def policy_source_url(data):
+    """정책 레코드에 존재하는 공식 원문 URL만 사용한다."""
+    fields = (
+        "source_url", "original_url", "official_url", "policy_url",
+        "detail_url", "reference_url", "source_link", "detail_link",
+        "policy_link", "url", "link", "application_url", "apply_url",
+        "사이트링크", "참고사이트", "원문URL", "원문링크", "상세URL",
+    )
+    for key in fields:
+        value = safe_url(data.get(key))
+        if value:
+            return value
+    return None
+
+
 def show_policy_card(policy, card_key):
     data = policy.to_dict()
-
-    policy_id = text_value(
-        data.get("policy_id")
-    )
-
-    name = text_value(
-        data.get("policy_name"),
-        "정책명 확인 필요",
-    )
-
-    category = text_value(
-        data.get("category"),
-        "분야 미확인",
-    )
-
-    support = text_value(
-        data.get("support_content"),
-        "지원 내용 확인 필요",
-    )
-
-    status = text_value(
-        data.get("신청 상태"),
-        "확인 필요",
-    )
-
-    period = text_value(
-        data.get("application_period_text"),
-        "공식 공고 확인 필요",
-    )
-
+    policy_id = text_value(data.get("policy_id"))
+    name = text_value(data.get("policy_name"), "정책명 확인 필요")
+    category = text_value(data.get("category"), "분야 미확인")
+    support = text_value(data.get("support_content"), "지원 내용 확인 필요")
+    status = text_value(data.get("신청 상태"), "확인 필요")
+    period = text_value(data.get("application_period_text"), "공식 공고 확인 필요")
     deadline = data.get("_deadline")
 
     if status == "모집 중":
         status_class = "status-open"
-        status_name = (
-            "상시" if "상시" in period
-            else "접수 중"
-        )
-
+        status_name = "접수 중" if "상시" not in period else "상시"
     elif status == "모집 예정":
         status_class = "status-soon"
         status_name = "예정"
-
-    elif status in ["모집 종료", "마감", "종료"]:
+    elif status in ("모집 종료", "마감", "종료"):
         status_class = "status-close"
-        status_name = "종료"
-
+        status_name = "마감"
     else:
         status_class = "status-soon"
         status_name = "확인 필요"
 
-    with st.container(
-        key=f"policy_card_{card_key}",
-        border=False,
-    ):
+    saved_summary = load_policy_ai_summary(policy_id)
+    one_liner = summary_display_text(saved_summary.get("한줄요약"))
+    # 요약이 없다면 원문 일부만 미리보기로 사용 (AI 생성으로 표시하지 않음)
+    preview = one_liner or support
+    preview = re.sub(r"\s+", " ", preview).strip()
+    if len(preview) > 100:
+        preview = preview[:100].rstrip() + "…"
 
-        status_col, scrap_col = st.columns(
-            [2, 1.1],
-            vertical_alignment="center",
-        )
+    if isinstance(deadline, date):
+        period_label = f"~ {deadline.isoformat()}"
+    elif "상시" in period:
+        period_label = "상시"
+    else:
+        period_label = period[:35] + ("…" if len(period) > 35 else "")
 
+    source_url = policy_source_url(data)
+
+    with st.container(key=f"policy_card_{card_key}", border=False):
+        # 상단: 모집 상태 + 분야 + 북마크
+        status_col, scrap_col = st.columns([4, 1], vertical_alignment="center")
         with status_col:
-            st.html(f"""
-            <span class="policy-status {status_class}">
-                {escape(status_name)}
-            </span>
-            """)
-
+            st.html(
+                f'<div class="compact-meta">'
+                f'<span class="compact-status {status_class}">'
+                f'<i></i>{escape(status_name)}</span>'
+                f'<span class="compact-category">{escape(category)}</span>'
+                f'</div>'
+            )
         with scrap_col:
             if policy_id:
-                hashed = hashlib.sha256(
-                    policy_id.encode("utf-8")
-                ).hexdigest()[:20]
-
+                hashed = hashlib.sha256(policy_id.encode("utf-8")).hexdigest()[:20]
                 saved_ids = set(get_selected_ids())
-
-                is_saved = policy_id in saved_ids
-
-                with st.container(
-                    key=f"policy_scrap_{card_key}"
-                ):
+                with st.container(key=f"policy_scrap_{card_key}"):
                     st.button(
                         "북마크",
                         key=f"policy_bookmark_{hashed}",
-                        type=(
-                            "primary" if is_saved
-                            else "secondary"
-                        ),
+                        type="primary" if policy_id in saved_ids else "secondary",
                         disabled=not is_logged_in(),
                         on_click=update_scrap,
                         args=(policy_id,),
+                        help="관심 정책 저장" if is_logged_in() else "로그인이 필요합니다",
                     )
 
-        st.html(f"""
-        <div class="policy-card-tags">
-            <span class="policy-tag">
-                {escape(category)}
-            </span>
-        </div>
-        """)
+        st.html(f'<div class="compact-policy-title">{escape(name)}</div>')
+        st.html(f'<div class="compact-policy-desc">{escape(preview)}</div>')
+        st.html(
+            f'<div class="compact-policy-period">신청기간 '
+            f'<span>{escape(period_label)}</span></div>'
+        )
 
-        st.html(f"""
-        <div class="policy-card-title">
-            {escape(name)}
-        </div>
-        """)
+        # 기존 AI 판정은 유지하되 본문을 길게 늘리지 않음
+        ai_match = data.get("_agent_match")
+        if isinstance(ai_match, dict):
+            judgement = str(ai_match.get("judgement") or "확인필요")
+            with st.expander(f"AI 조건 판정 · {judgement}"):
+                reasons = ai_match.get("reasons") or []
+                for reason in reasons[:8]:
+                    st.write("• " + str(reason))
+                if not reasons:
+                    st.caption("추가 확인할 판정 사유가 없습니다.")
+                st.caption("AI 판정은 참고 정보이며 실제 지원 자격을 확정하지 않습니다.")
 
-        preview = support[:100]
+        # 하단 2개 버튼: 카드 내부 AI 요약 펼치기 / 공식 원문 링크
+        # 정책 ID 기준으로 상태를 유지하므로 정렬/더보기에도 안정적으로 동작
+        ai_open_key = f"policy_ai_open_{policy_id or card_key}"
+        if ai_open_key not in st.session_state:
+            st.session_state[ai_open_key] = False
 
-        if len(support) > 100:
-            preview += "..."
-
-        st.html(f"""
-        <div class="policy-card-summary">
-            {escape(preview)}
-        </div>
-        """)
-
-        if isinstance(deadline, date):
-            period_label = f"~ {deadline.isoformat()}"
-        elif "상시" in period:
-            period_label = "상시"
-        else:
-            period_label = (
-                period[:22] + "..."
-                if len(period) > 22
-                else period
-            )
-
-        st.html(f"""
-        <div class="policy-period">
-            신청기간
-            <span>{escape(period_label)}</span>
-        </div>
-        """)
-
-        with st.expander("정책 상세정보"):
-            st.markdown("**지원 내용**")
-            st.write(support)
-
-            st.markdown("**지원 자격**")
-            st.write(
-                text_value(
-                    data.get("eligibility_text"),
-                    "공식 공고 확인 필요",
-                )
-            )
-
-            st.markdown("**신청 기간**")
-            st.write(period)
-
-            st.caption(
-                f"연령: {data.get('연령 검토', '미확인')} · "
-                f"지역: {data.get('지역 검토', '미확인')}"
-            )
-
-            for field in [
-                "취업 정보",
-                "특화 정보",
-                "연소득 검토",
-            ]:
-                value = data.get(field)
-
-                if value and value != "선택 안 함":
-                    st.caption(f"{field}: {value}")
-
-            official_url = safe_url(
-                data.get("source_url")
-            )
-
-            if official_url:
-                st.link_button(
-                    "공식 공고 보기",
-                    official_url,
+        ai_col, original_col = st.columns(2, gap="small")
+        with ai_col:
+            with st.container(key=f"policy_compact_ai_{card_key}"):
+                if st.button(
+                    "AI 요약 ▲" if st.session_state[ai_open_key] else "AI 요약 ▼",
+                    key=f"summary_button_{card_key}",
                     use_container_width=True,
-                )
+                ):
+                    st.session_state[ai_open_key] = not st.session_state[ai_open_key]
 
-        with st.container(
-            key=f"policy_detail_btn_{card_key}"
-        ):
-            if st.button(
-                "▤ AI 요약 / 원문",
-                key=f"summary_button_{card_key}",
-                use_container_width=True,
-            ):
-                if policy_id:
-                    st.session_state[
-                        "selected_summary_policy_id"
-                    ] = policy_id
-
-                    st.switch_page(
-                        "pages/3_AI정책요약.py"
-                    )
+        with original_col:
+            with st.container(key=f"policy_compact_source_{card_key}"):
+                if source_url:
+                    st.link_button("원문", source_url, use_container_width=True)
                 else:
-                    st.warning(
-                        "정책 식별정보를 확인할 수 없습니다."
+                    st.button(
+                        "원문 없음", key=f"no_source_{card_key}",
+                        disabled=True, use_container_width=True,
+                        help="정책 데이터에 공식 원문 주소가 없습니다.",
                     )
+
+        # 버튼 아래에서만 펼쳐진다 - 별도 페이지로 이동하지 않음
+        if st.session_state[ai_open_key]:
+            with st.container(key=f"policy_ai_panel_{card_key}", border=True):
+                support_summary = saved_summary.get("지원내용") or {}
+                qualification_summary = saved_summary.get("지원자격") or {}
+                if not isinstance(support_summary, dict):
+                    support_summary = {}
+                if not isinstance(qualification_summary, dict):
+                    qualification_summary = {}
+
+                st.markdown("**지원내용**")
+                target = summary_display_text(support_summary.get("대상"))
+                content = summary_display_text(support_summary.get("내용"))
+                if not content:
+                    content = support if support != "지원 내용 확인 필요" else ""
+                for label, value in (("대상", target), ("내용", content)):
+                    if value:
+                        # DB의 원문이 매우 길더라도 카드 레이아웃을 크게 해치지 않도록 제한
+                        shortened = value[:350].rstrip() + ("…" if len(value) > 350 else "")
+                        st.markdown(
+                            f"- **{label}**: {escape(shortened)}",
+                            unsafe_allow_html=True,
+                        )
+                    else:
+                        st.markdown(f"- **{label}**: 원문 확인 필요")
+
+                st.markdown("**지원자격**")
+                for label in ("연령", "혼인여부", "거주지역", "소득"):
+                    value = summary_display_text(qualification_summary.get(label))
+                    if len(value) > 160:
+                        value = value[:160].rstrip() + "…"
+                    st.markdown(
+                        f"- **{label}**: {escape(value) if value else '원문 확인 필요'}",
+                        unsafe_allow_html=True,
+                    )
+                if not any(summary_display_text(qualification_summary.get(k)) for k in ("연령", "혼인여부", "거주지역", "소득")):
+                    original_eligibility = text_value(data.get("eligibility_text"))
+                    if original_eligibility:
+                        with st.expander("지원자격 원문 확인"):
+                            st.write(original_eligibility)
+
+                st.caption("AI 요약은 참고 정보입니다. 지원 조건은 공식 원문에서 최종 확인해 주세요.")
+
+def agent_results_to_dataframe(agent_items, sort_option):
+    """
+    Matching Agent 결과를 기존 정책 카드에 전달한다.
+
+    정책 선택 및 자격 판정:
+        Matching Agent 결과만 사용
+
+    get_policies():
+        정책 카드에 표시할 텍스트와 URL 조회용
+
+    기존 search_policies()는 사용하지 않는다.
+    """
+
+    if not agent_items:
+        return pd.DataFrame()
+
+    raw = get_policies()
+
+    if isinstance(raw, pd.DataFrame):
+        raw = raw.to_dict(orient="records")
+
+    policy_lookup = {
+        str(policy.get("policy_id")): policy
+        for policy in (raw or [])
+        if policy.get("policy_id") is not None
+    }
+
+    today = date.today()
+    rows = []
+
+    for position, item in enumerate(agent_items):
+
+        if not isinstance(item, dict):
+            continue
+
+        judgement = str(
+            item.get("judgement") or ""
+        ).replace(" ", "")
+
+        if judgement not in ("충족", "확인필요"):
+            continue
+
+        policy_id = item.get("policy_id")
+
+        if policy_id is None:
+            continue
+
+        policy_id = str(policy_id)
+
+        original = policy_lookup.get(policy_id)
+
+        if original is None:
+            # Agent에서 검색했지만 카드 데이터가 없는 경우 - 임의의 정책 정보를 만들지 않음
+            continue
+
+        policy = original.copy()
+
+        # 카드 디자인이 사용하는 신청 상태 계산
+        try:
+            status_review = review_application_status(
+                policy,
+                today=today,
+            )
+
+            apply_status = status_review.get(
+                "status", "확인 필요"
+            )
+
+        except Exception:
+            apply_status = "확인 필요"
+
+        deadline = get_deadline(policy)
+        published = get_published_date(policy)
+
+        policy["신청 상태"] = apply_status
+        policy["_deadline"] = deadline
+        policy["_published"] = published
+
+        # 자격 판정과 사유는 Agent 결과를 그대로 사용
+        policy["_agent_match"] = item
+        policy["_agent_priority"] = (
+            0 if judgement == "충족" else 1
+        )
+        policy["_agent_order"] = position
+
+        policy["_latest_rank"] = (
+            -published.toordinal()
+            if isinstance(published, date)
+            else float("inf")
+        )
+
+        policy["_deadline_rank"] = (
+            deadline.toordinal()
+            if (
+                isinstance(deadline, date)
+                and deadline >= today
+            )
+            else float("inf")
+        )
+
+        rows.append(policy)
+
+    if not rows:
+        return pd.DataFrame()
+
+    df = pd.DataFrame(rows)
+
+    # 중복 정책 제거
+    df = df.drop_duplicates(
+        subset=["policy_id"],
+        keep="first",
+    )
+
+    # 사용자 정렬 기준 유지 - 판정 결과는 충족 → 확인필요 순서
+    if sort_option == "마감임박순":
+        sort_columns = [
+            "_agent_priority",
+            "_deadline_rank",
+            "_agent_order",
+        ]
+
+    elif sort_option == "최신순":
+        sort_columns = [
+            "_agent_priority",
+            "_latest_rank",
+            "_agent_order",
+        ]
+
+    else:
+        # 관련도순: Matching Agent 반환 순서 우선
+        sort_columns = [
+            "_agent_priority",
+            "_agent_order",
+        ]
+
+    df = df.sort_values(
+        sort_columns,
+        kind="stable",
+    )
+
+    return df.reset_index(drop=True)
+
 
 # 15. 기존 공통 상단바
 render_navbar()
@@ -2820,66 +3099,158 @@ with st.container(key="policy-main-area"):
             key="policy_sort",
         )
 
-    # 21. 검색 실행
+    # 21. 검색 실행 - Orchestrator + Matching Agent
+
+    # 검색 버튼을 클릭한 경우에만 새 입력값 확정
     if search_clicked:
-        filters, filter_error = build_filters()
+        submitted, filter_error = build_filters()
 
         if filter_error:
             st.warning(filter_error)
-            st.session_state.pop(
-                "policy_submitted_filters",
-                None,
-            )
+
         else:
             st.session_state[
                 "policy_submitted_filters"
-            ] = filters.copy()
+            ] = submitted.copy()
 
             st.session_state[
                 "policy_visible_count"
             ] = 12
 
-    filters = st.session_state.get(
+    # 첫 방문 또는 저장 조건 자동 불러오기 시 현재 화면의 입력 조건으로 최초 검색
+    submitted_filters = st.session_state.get(
         "policy_submitted_filters"
     )
 
+    if not isinstance(submitted_filters, dict):
+        submitted_filters, filter_error = build_filters()
+
+        if filter_error:
+            submitted_filters = None
+            st.warning(filter_error)
+
+        else:
+            st.session_state[
+                "policy_submitted_filters"
+            ] = submitted_filters.copy()
+
+    # 정렬은 Agent 재실행 없이 화면에서만 반영
+    sort_option = st.session_state["policy_sort"]
+
+    # 정렬을 제외한 검색 입력값으로 캐시 키 생성
+    matching_signature = None
+
+    if submitted_filters is not None:
+        matching_input = submitted_filters.copy()
+        matching_input.pop("sort", None)
+
+        matching_signature = hashlib.sha256(
+            json.dumps(
+                {
+                    "filters": matching_input,
+                    "owner": st.session_state.get(
+                        "cu_user_id"
+                    ),
+                },
+                ensure_ascii=False,
+                sort_keys=True,
+                default=str,
+            ).encode("utf-8")
+        ).hexdigest()
+
+    matching_cache = st.session_state.get(
+        "policy_orchestrator_search_cache"
+    )
+
+    # 사용자 / 검색 조건이 달라진 경우에만 재실행
+    needs_search = (
+        submitted_filters is not None
+        and (
+            not isinstance(matching_cache, dict)
+            or matching_cache.get("signature")
+            != matching_signature
+        )
+    )
+
+    if needs_search:
+        with st.spinner(
+            "AI Agent가 정책을 검색하고 조건을 확인하고 있어요..."
+        ):
+            try:
+                current_user_id = get_current_user_id()
+
+                response = run_ai_policy_search(
+                    submitted_filters,
+                    user_id=current_user_id,
+                )
+
+                status = response.get(
+                    "status", "failed"
+                )
+
+                if status == "failed":
+                    raise RuntimeError(
+                        response.get("message")
+                        or "Orchestrator 검색 실패"
+                    )
+
+                data = response.get("data") or {}
+
+                matching_cache = {
+                    "signature": matching_signature,
+                    "status": status,
+                    "results": data.get("results") or [],
+                    "message": response.get("message") or "",
+                }
+
+                st.session_state[
+                    "policy_orchestrator_search_cache"
+                ] = matching_cache
+
+            except Exception as error:
+                matching_cache = {
+                    "signature": matching_signature,
+                    "status": "failed",
+                    "results": [],
+                    "message": str(error),
+                }
+
+                st.session_state[
+                    "policy_orchestrator_search_cache"
+                ] = matching_cache
+
+    # Orchestrator 결과만으로 정책 카드 목록 생성
+    result_df = pd.DataFrame()
     filter_error = None
 
-    if not isinstance(filters, dict):
-        filters, filter_error = build_filters()
+    if submitted_filters is not None:
 
-    if filters is not None:
-        filters = filters.copy()
-        filters["sort"] = st.session_state[
-            "policy_sort"
-        ]
+        if (
+            isinstance(matching_cache, dict)
+            and matching_cache.get("signature")
+            == matching_signature
+        ):
+            if matching_cache.get("status") == "failed":
+                st.error(
+                    "Agent 검색에 실패했습니다. "
+                    + matching_cache.get("message", "")
+                )
 
-        try:
-            result_df, diagnostics = search_policies(
-                filters
-            )
-        except Exception as error:
-            st.error(
-                "정책 데이터를 불러오지 못했습니다. "
-                "DB 연결과 데이터 구조를 확인해 주세요."
-            )
-            st.caption(str(error))
+            else:
+                try:
+                    result_df = agent_results_to_dataframe(
+                        matching_cache.get("results") or [],
+                        sort_option,
+                    )
 
-            result_df = pd.DataFrame()
-            diagnostics = {
-                "db_total": 0,
-                "keyword_total": 0,
-                "field_total": 0,
-                "final_total": 0,
-            }
-    else:
-        result_df = pd.DataFrame()
-        diagnostics = {
-            "db_total": 0,
-            "keyword_total": 0,
-            "field_total": 0,
-            "final_total": 0,
-        }
+                except Exception as error:
+                    st.error(
+                        "Agent 검색 결과를 카드로 표시하지 "
+                        f"못했습니다: {error}"
+                    )
+
+    # 결과 헤더·기존 정책 카드·북마크·더보기는 아래 원본 코드를 그대로 사용
+
 
     with result_col:
         st.html(f"""
