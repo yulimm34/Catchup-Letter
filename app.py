@@ -60,20 +60,28 @@ st.markdown("""
     --catchup-red-dark: #D51E1A;
     --catchup-black: #292929;
     --catchup-gray: #707070;
-    --catchup-background: #FAF9F6;
+    --catchup-background: #FFFFFF;
     --catchup-pink: #FFF0F0;
 }
 
 .stApp {
-    background: #FAF9F6 !important;
+    background: #FFFFFF !important;
     color: #292929 !important;
 }
 
 /* 본문 너비 */
 .block-container {
-    max-width: 1200px !important;
-    padding-top: 28px !important;
-    padding-bottom: 50px !important;
+    max-width: 100% !important;
+    padding-left: 8vw !important;
+    padding-right: 8vw !important;
+    padding-top: 0px !important;
+    padding-bottom: 24px !important;
+}
+
+/* CSS 를 불러오는 보이지 않는 칸이 공간을 차지하지 않게 */
+[data-testid="stElementContainer"]:has(style),
+.element-container:has(style) {
+    display: none !important;
 }
 
 /* 기본 Streamlit 사이드바 숨김 */
@@ -90,7 +98,7 @@ st.markdown("""
 
 .catchup-new-hero {
     width: 100%;
-    padding: 64px 16px 22px;
+    padding: 32px 16px 16px;
     text-align: center;
 }
 
