@@ -181,14 +181,23 @@ class SummaryAgentTest(unittest.TestCase):
         today, badge = "2026-11-13", policy_store.status_badge
         self.assertEqual(badge({"apply_type": "마감"}, today), "마감")
         self.assertEqual(badge({"apply_type": "기간", "apply_end": "2026-10-31"}, today), "마감")
+        self.assertEqual(badge({"apply_type": "마감", "apply_end": "2026-03-31"}, today), "마감")   # 운영 중이어도 모집 끝나면 마감
         self.assertEqual(badge({"apply_type": "상시"}, today), "상시")
-        self.assertEqual(badge({"apply_type": "예정"}, today), "오픈예정")
-        self.assertEqual(badge({"apply_type": "기간", "apply_start": "2026-12-01", "apply_end": "2026-12-31"}, today), "오픈예정")
-        self.assertEqual(badge({"apply_type": "기간", "apply_start": "2026-11-01", "apply_end": "2026-12-31"}, today), "신청마감 D-48")
-        self.assertEqual(badge({"apply_type": "기간", "apply_end": "2026-11-13"}, today), "신청마감 D-Day")
-        self.assertEqual(badge({"apply_type": "운영중"}, today), "운영중")
-        self.assertEqual(badge({"apply_type": "마감", "apply_end": "2026-03-31"}, today), "마감")   # 신청 끝났으면 운영 중이어도 마감
-        self.assertEqual(badge({"apply_type": None}, today), "확인 필요")
+        self.assertEqual(badge({"apply_type": "기간", "apply_start": "2026-11-01"}, today), "상시")  # 마감일 없이 접수 중
+        self.assertEqual(badge({"apply_type": "예정"}, today), "예정")
+        self.assertEqual(badge({"apply_type": "기간", "apply_start": "2026-12-01", "apply_end": "2026-12-31"}, today), "예정")
+        self.assertEqual(badge({"apply_type": "기간", "apply_start": "2026-11-01", "apply_end": "2026-12-31"}, today), "D-48")
+        self.assertEqual(badge({"apply_type": "기간", "apply_end": "2026-11-13"}, today), "D-DAY")
+        self.assertEqual(badge({"apply_type": "운영중"}, today), "확인필요")                     # 운영기간만 있음
+        self.assertEqual(badge({"apply_type": None}, today), "확인필요")
+
+    def test_badge_tones(self):
+        tone = policy_store.badge_tone
+        for name in ("상시", "D-48", "D-DAY"):
+            self.assertEqual(tone(name), "red")
+        for name in ("마감", "예정", "확인필요"):
+            self.assertEqual(tone(name), "gray")
+        self.assertEqual(policy_store.badge_color("상시"), policy_store.BADGE_COLORS["red"])
 
 if __name__ == "__main__":
     unittest.main()

@@ -209,8 +209,14 @@ def needs_summary(policies=None):
     return [p for p in (policies if policies is not None else load_policies()) if not p.get("summary")]
 
 
+BADGES = ["마감", "상시", "D-N", "예정", "확인필요"]   # 화면 배지 5가지 (D-N 은 D-48, 당일은 D-DAY)
+
+
 def status_badge(policy, today=None):
-    """카드 상태 배지 (온통청년 표현): 마감 / 상시 / 오픈예정 / 신청마감 D-N / 운영중 / 모집중 / 확인 필요.
+    """카드 상태 배지 5가지: 마감 / 상시 / D-48(당일 D-DAY) / 예정 / 확인필요.
+    - 신청 날짜가 있으면 운영기간보다 먼저 본다 (모집 끝남 → 마감, 시작 전 → 예정)
+    - 시작일만 있고 마감일이 없는 접수 중 정책 → 상시
+    - 신청 정보 없이 운영기간만 진행 중(apply_type=운영중) → 확인필요 (접수 여부를 알 수 없음)
     D-N 은 매일 바뀌므로 저장하지 않고 보여 줄 때 기준일(한국 시간 오늘)로 계산한다."""
     from datetime import date
     from src.agents_gayeong import schema
@@ -220,16 +226,30 @@ def status_badge(policy, today=None):
         return "마감"
     if kind == "상시":
         return "상시"
-    if kind == "운영중":
-        return "운영중"
     if kind == "예정" or (start and start > today):
-        return "오픈예정"
+        return "예정"
     if end:
         days = (date.fromisoformat(end) - date.fromisoformat(today)).days
-        return "신청마감 D-Day" if days == 0 else f"신청마감 D-{days}"
+        return "D-DAY" if days == 0 else f"D-{days}"
     if kind == "기간":
-        return "모집중"
-    return "확인 필요"
+        return "상시"            # 시작일만 있고 마감일 없음 → 계속 접수 중
+    return "확인필요"            # 운영중(운영기간만 있음) 포함
+
+
+# ── 배지 색 (2가지) — 색상칩이 확정되면 BADGE_COLORS 의 값만 바꾸면 됨 ──
+BADGE_COLORS = {"red": "#E5484D", "gray": "#8B8D98"}      # 임시 색
+BADGE_TONE = {"마감": "gray", "상시": "red", "예정": "gray", "확인필요": "gray"}   # D-N, D-DAY 는 red
+
+
+def badge_tone(badge):
+    """배지 색 계열: red(상시·D-N·D-DAY) / gray(마감·예정·확인필요)."""
+    if str(badge).startswith("D-"):
+        return "red"
+    return BADGE_TONE.get(badge, "gray")
+
+
+def badge_color(badge):
+    return BADGE_COLORS[badge_tone(badge)]
 
 
 def location():

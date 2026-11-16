@@ -269,6 +269,8 @@ def card_view(policy):
     return {
         "policy_id": policy["policy_id"],
         "badge": policy_store.status_badge(policy),
+        "badge_tone": policy_store.badge_tone(policy_store.status_badge(policy)),   # red / gray
+        "badge_color": policy_store.badge_color(policy_store.status_badge(policy)),
         "category": policy.get("category") or [],
         "title": policy.get("title"),
         "한줄요약": summary.get("한줄요약") or fallback_one_liner(policy),
