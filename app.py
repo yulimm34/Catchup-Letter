@@ -280,11 +280,11 @@ st.markdown("""
     display: flex;
 
     width: max-content;
-    gap: 12px;
+    gap: 0px;
 
     margin: 12px 0;
 
-    animation: ticker-scroll 38s linear infinite;
+    animation: ticker-scroll 60s linear infinite;
 }
 
 .ticker-row.reverse {
@@ -295,6 +295,7 @@ st.markdown("""
     display: flex;
     flex-shrink: 0;
     gap: 12px;
+    padding-right: 12px;
 }
 
 .ticker-tag {
@@ -816,8 +817,8 @@ def build_tags(values):
     )
 
 
-first = build_tags(first_tags)
-second = build_tags(second_tags)
+first = build_tags(first_tags * 3)
+second = build_tags(second_tags * 3)
 
 
 html(f"""
