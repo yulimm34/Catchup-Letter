@@ -748,7 +748,7 @@ def category_icon(category):
     return _svg(ICON_PATHS[key])
 
 
-# 헤더 고양이 (확정 시안)
+# 탭별 헤더 그림（아이콘）
 CAT_SVG = """
 <svg viewBox="0 0 220 152">
 <ellipse cx="110" cy="138" rx="62" ry="8" fill="#FFE3E3"></ellipse>
@@ -763,6 +763,39 @@ CAT_SVG = """
 <path d="M46 30 l-8 -9" stroke="#DC1F26" stroke-width="4" stroke-linecap="round"></path>
 </svg>
 """
+
+MAIL_SVG = """
+<svg viewBox="0 0 220 152">
+<ellipse cx="120" cy="92" rx="92" ry="52" fill="#FFE3E3"></ellipse>
+<rect x="62" y="76" width="116" height="62" rx="8" fill="#E9666D"></rect>
+<path d="M62 78 L120 40 L178 78 Z" fill="#F27D83"></path>
+<rect x="78" y="36" width="84" height="74" rx="6" fill="#FFFFFF" stroke="#F2C4C4" stroke-width="1.5"></rect>
+<path d="M120 80 c-12-8-20-14-20-23 a9.5 9.5 0 0 1 20-4 a9.5 9.5 0 0 1 20 4 c0 9-8 15-20 23z" fill="#DC1F26"></path>
+<path d="M62 82 L120 114 L178 82 V130 a8 8 0 0 1 -8 8 H70 a8 8 0 0 1 -8 -8 Z" fill="#F58A8F"></path>
+<path d="M66 135 L110 108 M174 135 L130 108" stroke="#E9737A" stroke-width="2" stroke-linecap="round"></path>
+<path d="M50 46 l-10 -6 M58 34 l-6 -10 M70 29 l-2 -11" stroke="#DC1F26" stroke-width="4" stroke-linecap="round"></path>
+</svg>
+"""
+
+SECURITY_SVG = """
+<svg viewBox="0 0 220 152">
+<ellipse cx="110" cy="138" rx="62" ry="8" fill="#FFE3E3"></ellipse>
+<path d="M110 22 L152 38 V74 C152 102 133 119 110 128 C87 119 68 102 68 74 V38 Z" fill="#FFFFFF" stroke="#DC1F26" stroke-width="4" stroke-linejoin="round"></path>
+<path d="M100 76 v-8 a10 10 0 0 1 20 0 v8" fill="none" stroke="#DC1F26" stroke-width="4" stroke-linecap="round"></path>
+<rect x="94" y="76" width="32" height="26" rx="5" fill="#DC1F26"></rect>
+<circle cx="110" cy="86" r="3.5" fill="#FFFFFF"></circle>
+<path d="M110 89 v5" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round"></path>
+<path d="M172 30 l10 -12" stroke="#FFC23D" stroke-width="5" stroke-linecap="round"></path>
+<path d="M180 48 l16 -3" stroke="#FFC23D" stroke-width="5" stroke-linecap="round"></path>
+<path d="M46 30 l-8 -9" stroke="#DC1F26" stroke-width="4" stroke-linecap="round"></path>
+</svg>
+"""
+
+HEADER_ICONS = {
+    "내 정책함": (CAT_SVG, 220, 152, "케첩레터 고양이"),
+    "소식지 설정": (MAIL_SVG, 220, 152, "소식지를 받는 편지 봉투"),
+    "개인정보 설정": (SECURITY_SVG, 220, 152, "개인정보 보안 방패"),
+}
 
 
 # 4. 날짜·정책 데이터 도우미
@@ -1395,16 +1428,24 @@ render_navbar()
 # 8. 마이페이지 메인
 with st.container(key="catchup_mypage"):
 
-    # 상단 소개 + 고양이
+    # 상단 소개 + 탭별 아이콘
+    header_icon = _as_img(
+        *HEADER_ICONS.get(
+            st.session_state["mypage_tab"],
+            HEADER_ICONS["내 정책함"],
+        )
+    )
+
     st.html(f"""
     <div class="mypage-header">
         <div>
             <h1>마이페이지</h1>
             <p>나만의 정책을 관리하고, 맞춤형 추천과 소식지 설정을 확인해보세요.</p>
         </div>
-        <div class="mypage-mascot">{_as_img(CAT_SVG, 220, 152, "케첩레터 고양이")}</div>
+        <div class="mypage-mascot">{header_icon}</div>
     </div>
     """)
+
 
     # 메뉴 탭
     tab_names = [
@@ -1492,118 +1533,249 @@ with st.container(key="catchup_mypage"):
 
         # CATCHUP_NEWSLETTER_CONNECTED_V1
 
-        st.html("""
+        # ------------------------------------
+        # 소식지 레이아웃 선택지 (3·4·5분할)
+        # ------------------------------------
+
+        NEWSLETTER_LAYOUTS = {
+            "layout_3": "3개 레이아웃",
+            "layout_4": "4개 레이아웃",
+            "layout_5": "5개 레이아웃",
+        }
+        DEFAULT_LAYOUT = "layout_3"
+
+        def layout_preview_uri(count):
+            """레이아웃 미리보기 그림(SVG)을 CSS 배경용 주소로 만든다."""
+
+            box = 'fill="#F3EEED" stroke="#BDB3B1" stroke-width="1.5" rx="6"'
+            blocks = [f'<rect x="12" y="12" width="96" height="56" {box}/>']
+
+            if count == 3:
+                blocks += [
+                    f'<rect x="12" y="76" width="46" height="62" {box}/>',
+                    f'<rect x="62" y="76" width="46" height="62" {box}/>',
+                ]
+            elif count == 4:
+                blocks += [
+                    f'<rect x="12" y="76" width="46" height="30" {box}/>',
+                    f'<rect x="62" y="76" width="46" height="30" {box}/>',
+                    f'<rect x="12" y="112" width="96" height="26" {box}/>',
+                ]
+            else:
+                blocks += [
+                    f'<rect x="12" y="76" width="46" height="29" {box}/>',
+                    f'<rect x="62" y="76" width="46" height="29" {box}/>',
+                    f'<rect x="12" y="109" width="46" height="29" {box}/>',
+                    f'<rect x="62" y="109" width="46" height="29" {box}/>',
+                ]
+
+            svg = (
+                '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 150">'
+                '<rect x="2" y="2" width="116" height="146" rx="10" '
+                'fill="#FFFFFF" stroke="#8F8583" stroke-width="2"/>'
+                + "".join(blocks)
+                + "</svg>"
+            )
+
+            encoded = base64.b64encode(svg.encode("utf-8")).decode("ascii")
+            return f"data:image/svg+xml;base64,{encoded}"
+
+        NEWSLETTER_CSS = """
         <style>
-        /* 소식지 카드 */
+        /* 소식지 섹션 카드 */
         [class*="st-key-newsletter_card_"] {
             background: #FFFFFF !important;
-            border: 1px solid #F1E8EA !important;
-            border-radius: 18px !important;
-            padding: 23px !important;
-            margin-bottom: 15px !important;
-            box-shadow: 0 5px 20px rgba(40,20,20,.035);
+            border: 1px solid #F0E4E1 !important;
+            border-radius: 20px !important;
+            padding: 24px !important;
+            margin-bottom: 14px !important;
+            box-shadow: 0 8px 28px rgba(220, 31, 38, .05);
         }
 
         .newsletter-heading {
             display: flex;
             align-items: center;
             gap: 10px;
-            color: #232323;
+            color: #1F1A19;
             font-size: 20px;
             font-weight: 900;
-            margin-bottom: 7px;
-        }
-
-        .newsletter-heading-icon {
-            color: #F02631;
-            font-size: 22px;
         }
 
         .newsletter-desc {
-            color: #777777;
-            font-size: 12px;
-            margin-bottom: 15px;
-            line-height: 1.7;
+            margin: 4px 0 14px 34px;
+            color: #5E5553;
+            font-size: 14px;
+            line-height: 1.6;
         }
 
         .newsletter-detail {
-            color: #777777;
-            font-size: 12px;
-            line-height: 1.7;
-            margin-top: 5px;
+            margin-top: 10px;
+            color: #5E5553;
+            font-size: 13px;
+            line-height: 1.6;
         }
 
-        /* 선택 위젯의 포인트 색상 */
+        /* 라디오·체크박스 글씨 */
+        [class*="st-key-newsletter_card_"] [data-testid="stRadio"] label p,
+        [class*="st-key-newsletter_card_"] [data-testid="stRadio"] label span,
+        [class*="st-key-newsletter_card_"] [data-testid="stCheckbox"] label p {
+            color: #1F1A19 !important;
+            -webkit-text-fill-color: #1F1A19 !important;
+            opacity: 1 !important;
+            font-size: 15px !important;
+            font-weight: 600 !important;
+        }
+
+        [class*="st-key-newsletter_card_"] [role="radiogroup"] label {
+            opacity: 1 !important;
+        }
+
         [class*="st-key-newsletter_card_"] {
-            accent-color: #EF1420;
+            accent-color: #DC1F26;
         }
 
-        /* 저장 버튼 */
-        .st-key-newsletter_save button {
-            background: #EF1420 !important;
-            border: 1px solid #EF1420 !important;
-            border-radius: 10px !important;
-            min-height: 46px !important;
+        /* 소식지 유형: 레이아웃 카드 3개 (카드 전체 클릭) */
+        [class*="st-key-newsletter_layout_"] {
+            position: relative;
+            background: #FFFFFF !important;
+            border: 1.5px solid #F0E4E1 !important;
+            border-radius: 16px !important;
+            padding: 14px 16px !important;
+        }
+
+        [class*="st-key-newsletter_layout_"]:hover {
+            border-color: #F3B5B8 !important;
+        }
+
+        [class*="st-key-newsletter_layout_"]:has([class*="st-key-newsletter_pick_"] button:focus-visible) {
+            outline: 3px solid #DC1F26;
+            outline-offset: 2px;
+        }
+
+        [class*="st-key-newsletter_pick_"] {
+            position: absolute !important;
+            inset: 0 !important;
+            z-index: 1;
+            width: auto !important;
+            margin: 0 !important;
+        }
+
+        [class*="st-key-newsletter_pick_"] div,
+        [class*="st-key-newsletter_pick_"] button {
             width: 100% !important;
+            height: 100% !important;
+        }
+
+        [class*="st-key-newsletter_pick_"] button {
+            opacity: 0;
+            cursor: pointer;
+            border: 0 !important;
+            background: transparent !important;
+        }
+
+        .layout-card-head {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            color: #1F1A19;
+            font-size: 15px;
+            font-weight: 700;
+        }
+
+        .layout-check {
+            flex: none;
+            width: 20px;
+            height: 20px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            background: #FFFFFF;
+            border: 1.5px solid #BDB3B1;
+            border-radius: 6px;
+        }
+
+        .layout-check.on {
+            background: #DC1F26;
+            border-color: #DC1F26;
+        }
+
+        .layout-preview {
+            margin-top: 12px;
+        }
+
+        .layout-preview img {
+            display: block;
+            width: 100%;
+            height: 150px;
+            object-fit: contain;
+        }
+
+        @media (max-width: 640px) {
+            .newsletter-desc {
+                margin-left: 0;
+            }
+        }
+
+        /* 하단 버튼 */
+        .st-key-newsletter_save button,
+        .st-key-newsletter_reset button {
+            width: 100% !important;
+            min-height: 52px !important;
+            border-radius: 12px !important;
+        }
+
+        .st-key-newsletter_save button {
+            background: #DC1F26 !important;
+            border: 1px solid #DC1F26 !important;
+        }
+
+        .st-key-newsletter_save button:hover {
+            background: #C0181F !important;
         }
 
         .st-key-newsletter_save button p {
             color: #FFFFFF !important;
             -webkit-text-fill-color: #FFFFFF !important;
-            font-weight: 850 !important;
+            font-size: 16px !important;
+            font-weight: 700 !important;
         }
 
-        /* 초기화 버튼 */
         .st-key-newsletter_reset button {
             background: #FFFFFF !important;
-            border: 1px solid #DADADA !important;
-            border-radius: 10px !important;
-            min-height: 46px !important;
-            width: 100% !important;
+            border: 1px solid #D9CFCD !important;
+        }
+
+        .st-key-newsletter_reset button:hover {
+            border-color: #DC1F26 !important;
         }
 
         .st-key-newsletter_reset button p {
-            color: #252525 !important;
-            -webkit-text-fill-color: #252525 !important;
-            font-weight: 800 !important;
+            color: #1F1A19 !important;
+            -webkit-text-fill-color: #1F1A19 !important;
+            font-size: 16px !important;
+            font-weight: 700 !important;
         }
-
-        /* CATCHUP_NEWSLETTER_TEXT_FIX_V1 */
-
-        /* 라디오 버튼 선택지 글씨 */
-        [class*="st-key-newsletter_card_"]
-        [data-testid="stRadio"] label p {
-            color: #252525 !important;
-            -webkit-text-fill-color: #252525 !important;
-            opacity: 1 !important;
-            font-weight: 650 !important;
-        }
-
-        /* 라디오 버튼 내부 전체 텍스트 */
-        [class*="st-key-newsletter_card_"]
-        [data-testid="stRadio"] label span {
-            color: #252525 !important;
-            -webkit-text-fill-color: #252525 !important;
-            opacity: 1 !important;
-        }
-
-        /* 체크박스 글씨 */
-        [class*="st-key-newsletter_card_"]
-        [data-testid="stCheckbox"] label p {
-            color: #252525 !important;
-            -webkit-text-fill-color: #252525 !important;
-            opacity: 1 !important;
-            font-weight: 650 !important;
-        }
-
-        /* 비활성화되지 않은 옵션 가독성 */
-        [class*="st-key-newsletter_card_"]
-        [role="radiogroup"] label {
-            opacity: 1 !important;
-        }
-
         </style>
-        """)
+        """
+
+        st.html(NEWSLETTER_CSS)
+
+        # 섹션 제목 아이콘 (선형)
+        BELL_OFF_PATHS = (
+            '<path d="M8.7 3.7A6 6 0 0 1 18 8c0 2.7.6 4.6 1.3 6"></path>'
+            '<path d="M17 17H3s3-2 3-9c0-.5 0-1 .1-1.4"></path>'
+            '<path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"></path>'
+            '<path d="M2 2l20 20"></path>'
+        )
+
+        def newsletter_heading(icon_paths, title, desc):
+            return f"""
+            <div class="newsletter-heading">
+                {_svg(icon_paths, size=24, width=2)}
+                <span>{title}</span>
+            </div>
+            <div class="newsletter-desc">{desc}</div>
+            """
 
         # ------------------------------------
         # 로그인 확인
@@ -1689,6 +1861,11 @@ with st.container(key="catchup_mypage"):
                 if key not in st.session_state:
                     st.session_state[key] = value
 
+            # 예전 값(detailed/simple)이 저장돼 있으면
+            # 레이아웃 선택지에 없으므로 기본 레이아웃으로 맞춘다.
+            if st.session_state["newsletter_type"] not in NEWSLETTER_LAYOUTS:
+                st.session_state["newsletter_type"] = DEFAULT_LAYOUT
+
             # --------------------------------
             # 초기화 함수
             # --------------------------------
@@ -1709,9 +1886,15 @@ with st.container(key="catchup_mypage"):
                     "newsletter_frequency"
                 ] = defaults["frequency"]
 
+                default_type = defaults["newsletter_type"]
+
                 st.session_state[
                     "newsletter_type"
-                ] = defaults["newsletter_type"]
+                ] = (
+                    default_type
+                    if default_type in NEWSLETTER_LAYOUTS
+                    else DEFAULT_LAYOUT
+                )
 
                 st.session_state[
                     "newsletter_time"
@@ -1721,33 +1904,37 @@ with st.container(key="catchup_mypage"):
                     "newsletter_refused"
                 ] = not defaults["email_enabled"]
 
+            def choose_layout(value):
+                """레이아웃 카드 클릭 콜백"""
+                st.session_state["newsletter_type"] = value
+
+            # 선택된 레이아웃 카드 강조
+            st.html(f"""
+            <style>
+            .st-key-newsletter_layout_{st.session_state["newsletter_type"]} {{
+                background: #FFF1F1 !important;
+                border-color: #DC1F26 !important;
+                box-shadow: 0 6px 18px rgba(220, 31, 38, .12);
+            }}
+            </style>
+            """)
+
             # --------------------------------
-            # 설정 입력 폼
+            # 설정 입력 ('설정 저장'을 눌러야 DB에 반영)
             # --------------------------------
 
-            with st.form(
-                key="newsletter_settings_form",
-                border=False,
-            ):
+            with st.container(key="newsletter_settings_box"):
 
                 # 1. 발송 주기
                 with st.container(
                     key="newsletter_card_frequency"
                 ):
 
-                    st.html("""
-                    <div class="newsletter-heading">
-                        <span class="newsletter-heading-icon">
-                            ▦
-                        </span>
-                        소식지 주기 설정
-                    </div>
-
-                    <div class="newsletter-desc">
-                        맞춤 정책 소식지를 받아보는
-                        주기를 선택해 주세요.
-                    </div>
-                    """)
+                    st.html(newsletter_heading(
+                        ICON_PATHS["calendar"],
+                        "소식지 주기 설정",
+                        "맞춤 정책 소식지를 받아보는 주기를 선택해 주세요.",
+                    ))
 
                     st.radio(
                         "발송 주기",
@@ -1757,59 +1944,75 @@ with st.container(key="catchup_mypage"):
                         ],
                         format_func=lambda value: {
                             "monthly":
-                                "1달에 1번 (매월 1일)",
+                                "1달에 1번 (매월 1일 발송)",
                             "biweekly":
-                                "월 2회 (매월 1일, 15일)",
+                                "월 2회 (매월 1일, 15일 발송)",
                         }[value],
                         key="newsletter_frequency",
                         label_visibility="collapsed",
                     )
 
-                # 2. 소식지 유형
+                # 2. 소식지 유형 (레이아웃)
                 with st.container(
                     key="newsletter_card_type"
                 ):
 
-                    st.html("""
-                    <div class="newsletter-heading">
-                        <span class="newsletter-heading-icon">
-                            ◈
-                        </span>
-                        소식지 유형 선택
-                    </div>
+                    st.html(newsletter_heading(
+                        ICON_PATHS["layers"],
+                        "소식지 유형 선택",
+                        "받아볼 소식지의 구성 형태를 선택해 주세요.",
+                    ))
 
-                    <div class="newsletter-desc">
-                        받아볼 소식지의 구성 형태를
-                        선택해 주세요.
-                    </div>
-                    """)
+                    layout_columns = st.columns(3, gap="small")
 
-                    st.radio(
-                        "소식지 유형",
-                        options=[
-                            "detailed",
-                            "simple",
-                        ],
-                        format_func=lambda value: {
-                            "detailed":
-                                "소식지 1안 · 상세형",
-                            "simple":
-                                "소식지 2안 · 간결형",
-                        }[value],
-                        key="newsletter_type",
-                        horizontal=True,
-                        label_visibility="collapsed",
-                    )
+                    for column, (value, label) in zip(
+                        layout_columns,
+                        NEWSLETTER_LAYOUTS.items(),
+                    ):
+                        with column:
+                            with st.container(
+                                key=f"newsletter_layout_{value}"
+                            ):
+                                is_on = (
+                                    st.session_state["newsletter_type"] == value
+                                )
+
+                                # 카드 전체를 덮는 투명 선택 버튼
+                                st.button(
+                                    f"{label} 선택",
+                                    key=f"newsletter_pick_{value}",
+                                    on_click=choose_layout,
+                                    args=(value,),
+                                )
+
+                                check_icon = (
+                                    _svg(
+                                        '<path d="M5 12l5 5 9-10"></path>',
+                                        size=14,
+                                        color="#FFFFFF",
+                                        width=3,
+                                    )
+                                    if is_on
+                                    else ""
+                                )
+
+                                count = int(value.split("_")[1])
+                                check_class = "layout-check on" if is_on else "layout-check"
+
+                                st.html(f"""
+                                <div class="layout-card-head">
+                                    <span class="{check_class}">{check_icon}</span>
+                                    <span>{label}</span>
+                                </div>
+                                <div class="layout-preview">
+                                    <img src="{layout_preview_uri(count)}" alt="{label} 미리보기">
+                                </div>
+                                """)
 
                     st.html("""
                     <div class="newsletter-detail">
-                        <b>상세형</b>:
-                        정책 요약, 지원 내용,
-                        신청 정보 등을 자세히 안내합니다.
-                        <br>
-                        <b>간결형</b>:
-                        핵심 정책 정보를 간단하게
-                        확인할 수 있습니다.
+                        선택한 레이아웃에 맞춰 소식지에 정책이 배치돼요.
+                        맨 위 큰 칸에 가장 먼저 보여줄 정책이 들어가요.
                     </div>
                     """)
 
@@ -1818,19 +2021,11 @@ with st.container(key="catchup_mypage"):
                     key="newsletter_card_time"
                 ):
 
-                    st.html("""
-                    <div class="newsletter-heading">
-                        <span class="newsletter-heading-icon">
-                            ◷
-                        </span>
-                        수신 시간 설정
-                    </div>
-
-                    <div class="newsletter-desc">
-                        소식지를 받아볼 시간을
-                        선택해 주세요.
-                    </div>
-                    """)
+                    st.html(newsletter_heading(
+                        ICON_PATHS["clock"],
+                        "수신 시간 설정",
+                        "소식지를 받아볼 시간을 선택해 주세요.",
+                    ))
 
                     st.radio(
                         "수신 시간",
@@ -1848,8 +2043,7 @@ with st.container(key="catchup_mypage"):
                     )
 
                     st.caption(
-                        "발송 시간은 한국 시간 기준으로 "
-                        "설정할 예정입니다."
+                        "발송 시간은 한국 시간 기준이에요."
                     )
 
                 # 4. 수신 거부
@@ -1857,19 +2051,11 @@ with st.container(key="catchup_mypage"):
                     key="newsletter_card_refuse"
                 ):
 
-                    st.html("""
-                    <div class="newsletter-heading">
-                        <span class="newsletter-heading-icon">
-                            ♧
-                        </span>
-                        수신 거부 설정
-                    </div>
-
-                    <div class="newsletter-desc">
-                        소식지 수신 여부를
-                        설정할 수 있어요.
-                    </div>
-                    """)
+                    st.html(newsletter_heading(
+                        BELL_OFF_PATHS,
+                        "수신 거부 설정",
+                        "소식지 수신 여부를 설정할 수 있어요.",
+                    ))
 
                     st.checkbox(
                         "소식지 수신 거부",
@@ -1877,10 +2063,9 @@ with st.container(key="catchup_mypage"):
                     )
 
                     st.caption(
-                        "수신 거부를 해제하고 설정을 "
-                        "저장하면 이메일 수신에 동의합니다. "
-                        "수신 거부가 선택되어 있으면 "
-                        "소식지가 발송되지 않습니다."
+                        "선택하면 소식지 발송이 중단돼요. "
+                        "수신 거부를 해제하고 저장하면 "
+                        "이메일 수신에 동의한 것으로 처리돼요."
                     )
 
                 # 5. 하단 버튼
@@ -1893,25 +2078,21 @@ with st.container(key="catchup_mypage"):
                     with st.container(
                         key="newsletter_reset"
                     ):
-                        reset_clicked = (
-                            st.form_submit_button(
-                                "초기화",
-                                use_container_width=True,
-                                on_click=(
-                                    reset_newsletter_draft
-                                ),
-                            )
+                        reset_clicked = st.button(
+                            "초기화",
+                            key="newsletter_reset_button",
+                            use_container_width=True,
+                            on_click=reset_newsletter_draft,
                         )
 
                 with save_col:
                     with st.container(
                         key="newsletter_save"
                     ):
-                        save_clicked = (
-                            st.form_submit_button(
-                                "설정 저장",
-                                use_container_width=True,
-                            )
+                        save_clicked = st.button(
+                            "설정 저장",
+                            key="newsletter_save_button",
+                            use_container_width=True,
                         )
 
             # --------------------------------
@@ -1921,8 +2102,7 @@ with st.container(key="catchup_mypage"):
             if reset_clicked:
                 st.info(
                     "입력값을 기본값으로 초기화했습니다. "
-                    "Supabase에도 반영하려면 "
-                    "'설정 저장'을 눌러 주세요."
+                    "저장하려면 '설정 저장'을 눌러 주세요."
                 )
 
             # --------------------------------
@@ -1970,6 +2150,10 @@ with st.container(key="catchup_mypage"):
                     st.caption(str(error))
 
 
+
+
+
+
     # 9. 개인정보 설정
 
     elif st.session_state["mypage_tab"] == "개인정보 설정":
@@ -1981,8 +2165,11 @@ with st.container(key="catchup_mypage"):
         st.html("""
         <style>
         .mypref-heading {
-            color: #222222;
-            font-size: 21px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            color: #1F1A19;
+            font-size: 20px;
             font-weight: 900;
             margin-bottom: 7px;
         }
@@ -2369,9 +2556,10 @@ with st.container(key="catchup_mypage"):
                 key="mypref_panel_basic"
             ):
 
-                st.html("""
+                st.html(f"""
                 <div class="mypref-heading">
-                    ♙ 기본 정보
+                    {_svg('<circle cx="12" cy="8" r="4"></circle><path d="M4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1"></path>', size=24, width=2)}
+                    <span>기본 정보</span>
                 </div>
                 <div class="mypref-description">
                     계정에 등록된 기본 정보를 확인하고
@@ -2740,9 +2928,10 @@ with st.container(key="catchup_mypage"):
             with st.container(
                 key="mypref_panel_conditions"
             ):
-                st.html("""
+                st.html(f"""
                 <div class="mypref-heading">
-                    나의 조건 설정
+                    {_svg('<path d="M3 6h9M16 6h5M3 12h3M10 12h11M3 18h11M18 18h3"></path><circle cx="14" cy="6" r="2"></circle><circle cx="8" cy="12" r="2"></circle><circle cx="16" cy="18" r="2"></circle>', size=24, width=2)}
+                    <span>나의 조건 설정</span>
                 </div>
                 <div class="mypref-description">
                     맞춤정책 추천에 사용할 조건을
