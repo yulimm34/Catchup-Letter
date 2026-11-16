@@ -57,7 +57,7 @@ st.markdown("""
 
 :root {
     --catchup-red: #E92825;
-    --catchup-red-dark: #D51E1A;
+    --catchup-red-dark: #F4403D;
     --catchup-black: #292929;
     --catchup-gray: #707070;
     --catchup-background: #FFFFFF;
@@ -81,6 +81,14 @@ st.markdown("""
 /* CSS 를 불러오는 보이지 않는 칸이 공간을 차지하지 않게 */
 [data-testid="stElementContainer"]:has(style),
 .element-container:has(style) {
+    display: none !important;
+}
+
+/* 제목 옆에 자동으로 붙는 링크 아이콘 숨기기 */
+[data-testid="stHeaderActionElements"],
+.stMarkdown h1 a[href^="#"],
+.stMarkdown h2 a[href^="#"],
+.stMarkdown h3 a[href^="#"] {
     display: none !important;
 }
 
@@ -211,8 +219,8 @@ st.markdown("""
     width: 100% !important;
     min-height: 58px !important;
 
-    background: #E92825 !important;
-    border: 1px solid #E92825 !important;
+    background: #F4403D !important;
+    border: 1px solid #F4403D !important;
 
     border-radius: 13px !important;
     box-shadow: none !important;
@@ -232,8 +240,8 @@ st.markdown("""
 }
 
 .st-key-home-cta button:hover {
-    background: #C91D19 !important;
-    border-color: #C91D19 !important;
+    background: #D73836 !important;
+    border-color: #D73836 !important;
 
     transform: translateY(-2px);
 }
@@ -623,22 +631,6 @@ st.markdown("""
     text-align: center;
     margin: 0 0 22px;
 }
-
-.catchup-ai-link {
-    color: #E92825 !important;
-    -webkit-text-fill-color: #E92825 !important;
-
-    text-decoration: none !important;
-
-    font-size: 16px;
-    font-weight: 850;
-}
-
-.catchup-ai-link:hover {
-    color: #BE1916 !important;
-    text-decoration: underline !important;
-}
-
 
 /* 8. 기존 푸터 */
 

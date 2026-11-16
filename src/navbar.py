@@ -477,8 +477,8 @@ section[role="dialog"]
 
 .st-key-cu_tab_id button[kind="primary"] p,
 .st-key-cu_tab_password button[kind="primary"] p {
-    color: #DE1018 !important;
-    -webkit-text-fill-color: #DE1018 !important;
+    color: #F4403D !important;
+    -webkit-text-fill-color: #F4403D !important;
 }
 
 .st-key-cu_tab_id button:hover,
@@ -502,7 +502,7 @@ section[role="dialog"]
 
 .cu-method-pill {
     background: #FFE2E6;
-    color: #D81722;
+    color: #F4403D;
     padding: 6px 13px;
     border-radius: 99px;
     font-size: 13px;
@@ -654,7 +654,7 @@ div[data-testid="stDialog"]
 }
 
 .st-key-cu_recovery_submit button:hover {
-    background: #D71920 !important;
+    background: #F4403D !important;
 }
 
 .st-key-cu_recovery_back button {
@@ -814,7 +814,7 @@ div[data-testid="stDialog"]
 }
 
 .st-key-cu_login_submit button:hover {
-    background: #D71920 !important;
+    background: #F4403D !important;
 }
 
 /* 모바일 */
