@@ -2518,6 +2518,27 @@ def show_policy_card(policy, card_key):
                         "정책 식별정보를 확인할 수 없습니다."
                     )
 
+# 14-1. 메인 화면과 같은 배경 · 너비 · 상단바 위치
+st.html("""
+<style>
+html body .stApp {
+    background: #FFFFFF !important;
+}
+
+html body .stApp .block-container {
+    max-width: 100% !important;
+    padding-left: 8vw !important;
+    padding-right: 8vw !important;
+    padding-top: 0px !important;
+}
+
+[data-testid="stElementContainer"]:has(style),
+.element-container:has(style) {
+    display: none !important;
+}
+</style>
+""")
+
 # 15. 기존 공통 상단바
 render_navbar()
 

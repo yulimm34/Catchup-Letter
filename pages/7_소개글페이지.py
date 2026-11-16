@@ -31,14 +31,22 @@ st.html("""
 
 /* 소개 페이지 */
 .stApp {
-    background: #FAF9F6 !important;
+    background: #FFFFFF !important;
 }
 
-/* 기존 상단바 아래에 화면 배치 */
+/* 메인 화면과 같은 너비·여백 */
 .block-container {
-    max-width: 1280px !important;
-    padding-top: 10px !important;
+    max-width: 100% !important;
+    padding-left: 8vw !important;
+    padding-right: 8vw !important;
+    padding-top: 0px !important;
     padding-bottom: 0 !important;
+}
+
+/* CSS 를 불러오는 보이지 않는 칸이 공간을 차지하지 않게 */
+[data-testid="stElementContainer"]:has(style),
+.element-container:has(style) {
+    display: none !important;
 }
 
 /* 기본 사이드바 숨김 */
@@ -246,7 +254,7 @@ body {
 
     overflow: hidden;
 
-    background: #FAF9F6;
+    background: #FFFFFF;
 
     font-family:
         "Pretendard",
@@ -276,7 +284,7 @@ body {
 
     overflow: hidden;
 
-    background: #FAF9F6;
+    background: #FFFFFF;
 
     touch-action: pan-y;
 }
@@ -298,7 +306,7 @@ body {
 
     padding: 24px;
 
-    background: #FAF9F6;
+    background: #FFFFFF;
 
     opacity: 0;
     visibility: hidden;
@@ -338,15 +346,15 @@ body {
 
 /* 컷별 배경 */
 .story-slide:nth-child(2) {
-    background: #FFFCFA;
+    background: #FFFFFF;
 }
 
 .story-slide:nth-child(3) {
-    background: #FAF9F6;
+    background: #FFFFFF;
 }
 
 .story-slide:nth-child(4) {
-    background: #FFFCFA;
+    background: #FFFFFF;
 }
 
 /* 1컷 배너 */
@@ -625,7 +633,7 @@ body {
 }
 
 .question {
-    width: min(100%,480px);
+    width: min(100%,560px);
 
     margin: 0 auto 16px;
 
@@ -633,7 +641,7 @@ body {
 
     background: #FFE4CD;
 
-    border-radius: 100px;
+    border-radius: 33px;
 
     color: #252525;
 
@@ -642,7 +650,7 @@ body {
 }
 
 .answer {
-    width: min(100%,730px);
+    width: min(100%,560px);
 
     margin: 0 auto;
 
@@ -667,8 +675,6 @@ body {
 }
 
 /* 실제 순차 등장 애니메이션 */
-
-/* 처음에는 화면 아래에 숨기고 화면이 active 상태가 된 다음 각 요소가 차례대로 위로 올라옴 */
 
 .reveal-item {
     opacity: 0;
@@ -966,11 +972,10 @@ body {
             <div class="answer reveal-item reveal-5">
 
                 <strong>
-                    일자리, 주거, 교육&직업훈련,<br>
-                    금융&복지&문화, 참여&기타
-                </strong>를<br>
+                    일자리부터 주거, 교육까지
+                </strong><br>
 
-                나에게 맞는 정책으로 전해드려요!
+                나에게 맞는 청년정책을 전해드려요!
 
             </div>
 
@@ -1003,11 +1008,10 @@ body {
 
             <div class="answer reveal-item reveal-5">
 
-                <strong>catch up</strong>처럼
-                꼭 필요한 정보를<br>
+                <strong>Your chance to catch up.</strong>
+                <br>
 
-                한 번에, 보기 좋게 모아<br>
-                전해드리기 때문이에요.
+                흩어진 청년정책을 한곳에 모아 전해드려요.
 
             </div>
 

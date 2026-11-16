@@ -158,7 +158,7 @@ STYLE = """
 /* 상단 네비게이션 */
 
 .st-key-cu_nav {
-    background: #FAF9F6 !important;
+    background: #FFFFFF !important;
     border-bottom: 1px solid #ECEAE7 !important;
     padding: 8px 5px !important;
     margin-bottom: 18px !important;
@@ -1448,13 +1448,13 @@ def render_navbar(
 
         if logged_in:
             widths = [
-                2.15, 1.8, 1.85, 1.4,
-                0.6, 0.42, 1.0, 1.0,
+                1.3, 1.2, 1.2,
+                5.1, 1.0, 1.0,
             ]
         else:
             widths = [
-                2.15, 1.8, 1.85, 1.4,
-                1.3, 0.42, 1.1,
+                1.3, 1.2, 1.2,
+                6.1, 1.0,
             ]
 
         cols = st.columns(
@@ -1466,8 +1466,6 @@ def render_navbar(
         logo_col = cols[0]
         intro_col = cols[1]
         policy_col = cols[2]
-        faq_col = cols[3]
-        moon_col = cols[5]
 
         # 로고
         with logo_col:
@@ -1502,26 +1500,11 @@ def render_navbar(
                 button_key="cu_policy_button",
             )
 
-        # 챗봇
-        with faq_col:
-            render_nav_button(
-                label="Q&A(챗봇)",
-                menu_name="faq",
-                destination="app.py",
-                container_key="cu_faq",
-                button_key="cu_faq_button",
-            )
-
-        # 달 아이콘
-        with moon_col:
-            st.html(
-                '<div class="cu-moon">☾</div>'
-            )
 
         # 로그인 전
         if not logged_in:
 
-            with cols[6]:
+            with cols[4]:
 
                 if show_login:
                     with st.container(
@@ -1545,7 +1528,7 @@ def render_navbar(
         else:
 
             # 마이페이지
-            with cols[6]:
+            with cols[4]:
 
                 with st.container(
                     key="cu_nav_mypage"
@@ -1562,7 +1545,7 @@ def render_navbar(
                         st.switch_page("pages/6_마이페이지.py")
 
             # 로그아웃
-            with cols[7]:
+            with cols[5]:
 
                 with st.container(
                     key="cu_nav_logout"
