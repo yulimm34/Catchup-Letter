@@ -315,11 +315,11 @@ st.markdown("""
     background: #FFFFFF;
 
     color: #454545;
-    border: 1px solid #EADDDD;
+    border: 1px solid #9A9A9A;
 
     border-radius: 100px;
 
-    padding: 11px 19px;
+    padding: 7px 19px;
 
     font-size: 13px;
     font-weight: 650;
