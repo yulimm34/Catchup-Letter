@@ -2,6 +2,7 @@
 from pathlib import Path
 from textwrap import dedent
 from html import escape
+import base64 
 
 import streamlit as st
 import streamlit.components.v1 as components
@@ -19,6 +20,17 @@ st.set_page_config(
 
 ROOT = Path(__file__).resolve().parent
 CSS_FILE = ROOT / "css" / "style.css"
+
+# 이미지 폴더 (cat_welcome.png 위치에 맞게 폴더명 수정)
+IMG_DIR = ROOT / "images"
+
+
+def img_base64(filename):
+    """로컬 이미지를 HTML에 넣을 수 있게 base64로 변환"""
+    path = IMG_DIR / filename
+    if not path.exists():
+        return ""
+    return base64.b64encode(path.read_bytes()).decode()
 
 
 # 2. HTML 출력 함수
@@ -633,6 +645,129 @@ st.markdown("""
     margin: 0 0 22px;
 }
 
+
+/* 7-1. 하단 CTA */
+
+.st-key-home-bottom-cta {
+    width: 100%;
+    max-width: 1040px;
+    margin: 40px auto 8px;   /* 위쪽 40px: 설명 글과 박스 사이 여백 */
+    box-sizing: border-box;
+
+    background: #FFFFFF;
+    border: 1px solid #D9D9D9;
+    border-radius: 20px;
+    box-shadow: 0 4px 18px rgba(0, 0, 0, 0.06);
+    padding: 26px 48px;
+}
+
+.bottom-cta-cat {
+    position: relative;
+    width: 150px;
+    height: 150px;
+    margin: 0 auto;
+}
+
+.bottom-cta-cat img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    mix-blend-mode: multiply;   /* 이미지 흰 배경을 분홍 배경에 녹여줌 */
+}
+
+/* 고양이가 든 팻말 안 문구 */
+.bottom-cta-sign {
+    position: absolute;
+    left: 12.5%;
+    width: 70%;
+    top: 64%;
+    height: 28%;
+
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    color: #E92825;
+    font-size: 16px;
+    font-weight: 900;
+    letter-spacing: 0.5px;
+}
+
+.bottom-cta-title {
+    margin: 0 0 8px;
+
+    color: #292929;
+    font-size: clamp(22px, 2.2vw, 28px);
+    font-weight: 900;
+    letter-spacing: -0.8px;
+    line-height: 1.4;
+
+    word-break: keep-all;
+}
+
+.bottom-cta-desc {
+    margin: 0;
+
+    color: #666666;
+    font-size: 15px;
+    line-height: 1.75;
+
+    word-break: keep-all;
+}
+
+.st-key-home-bottom-cta-btn button {
+    width: 100% !important;
+    min-height: 56px !important;
+
+    background: #F4403D !important;
+    border: 1px solid #F4403D !important;
+    border-radius: 13px !important;
+    box-shadow: none !important;
+
+    transition:
+        background-color .18s ease,
+        transform .18s ease !important;
+}
+
+.st-key-home-bottom-cta-btn button p {
+    color: #FFFFFF !important;
+    -webkit-text-fill-color: #FFFFFF !important;
+    font-size: 16px !important;
+    font-weight: 800 !important;
+    white-space: nowrap !important;
+}
+
+.st-key-home-bottom-cta-btn button:hover {
+    background: #D73836 !important;
+    border-color: #D73836 !important;
+    transform: translateY(-2px);
+}
+
+@media (max-width: 768px) {
+    .st-key-home-bottom-cta {
+        padding: 28px 20px;
+    }
+    .bottom-cta-copy {
+        text-align: center;
+    }
+}
+
+/* 세 번째 화면이 나타날 때 CTA도 아래에서 올라오게 (기존 효과와 동일) */
+@media (prefers-reduced-motion: no-preference) {
+    html.catchup-motion-ready .st-key-home-screen-three .st-key-home-bottom-cta {
+        opacity: 0;
+        transform: translate3d(0, 75px, 0);
+        transition: opacity .75s ease .15s,
+                    transform .9s cubic-bezier(.20,.82,.24,1) .15s;
+    }
+    html.catchup-motion-ready .catchup-visible .st-key-home-bottom-cta {
+        opacity: 1;
+        transform: translate3d(0, 0, 0);
+    }
+}
+
+
 /* 8. 기존 푸터 */
 
 .home-footer {
@@ -776,7 +911,7 @@ st.markdown("""
     margin-bottom: 8px;
 }
 .st-key-home-screen-three .catchup-ai-section {
-    padding: 24px 12px;
+    padding: 24px 12px 16px;
 }
 .st-key-home-screen-three .home-footer {
     padding: 26px 0 10px;
@@ -876,6 +1011,31 @@ html { scroll-behavior: smooth; }
 @media (prefers-reduced-motion: reduce) {
     html { scroll-behavior: auto; scroll-snap-type: none; }
 }
+
+
+/* 10. 하단 CTA 고양이 위치 + 푸터 맨 아래 고정 */
+
+/* 고양이 아이콘을 위로 살짝 올림 (START! 문구도 같이 이동) */
+.bottom-cta-cat {
+    transform: translateY(-14px);
+}
+
+/* 세 번째 화면 아래쪽 여백 줄이기 */
+.st-key-home-screen-three {
+    padding-bottom: 6px !important;
+}
+
+/* 남는 세로 공간을 'AI 소개 위'와 '푸터 위'로 나눠서
+   본문은 가운데쯤, 푸터는 화면 맨 아래로 */
+.st-key-home-screen-three > [data-testid="stElementContainer"]:has(.catchup-ai-section),
+.st-key-home-screen-three > [data-testid="stElementContainer"]:has(.home-footer) {
+    margin-top: auto;
+}
+
+.st-key-home-screen-three .home-footer {
+    padding: 0 0 70px !important;
+}
+
 
 </style>
 """, unsafe_allow_html=True)
@@ -1219,6 +1379,49 @@ with st.container(key="home-screen-three"):
 
     </section>
     """)
+
+
+    # 14-1. 하단 CTA  ← 여기부터 추가
+    cat_welcome = img_base64("cat_welcome.png")
+
+    with st.container(key="home-bottom-cta"):
+        cta_cat, cta_copy, cta_btn = st.columns(
+            [1.1, 3, 1.5],
+            gap="large",
+            vertical_alignment="center",
+        )
+
+        with cta_cat:
+            html(f"""
+            <div class="bottom-cta-cat">
+                <img src="data:image/png;base64,{cat_welcome}"
+                     alt="START 팻말을 든 케첩레터 고양이">
+                <span class="bottom-cta-sign">START !</span>
+            </div>
+            """)
+
+        with cta_copy:
+            html("""
+            <div class="bottom-cta-copy">
+                <div class="bottom-cta-title">
+                    나에게 맞는 청년정책, 지금 받아보세요
+                </div>
+                <p class="bottom-cta-desc">
+                    조건만 입력하면 케첩레터가 맞춤 정책을 찾아 정리해드려요.
+                </p>
+            </div>
+            """)
+
+        with cta_btn:
+            with st.container(key="home-bottom-cta-btn"):
+                if st.button(
+                    "맞춤 정책 추천받기 →",
+                    key="home_bottom_recommend_button",
+                    type="primary",
+                    use_container_width=True,
+                ):
+                    go_to_policy_search()
+
 
     # 15. 기존 푸터 유지
     html("""
