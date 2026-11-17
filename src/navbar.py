@@ -851,6 +851,61 @@ div[data-testid="stDialog"]
     }
 }
 
+
+/* 이메일 로그인 제목 */
+div[data-testid="stDialog"] h3 {
+    color: #222222 !important;
+    -webkit-text-fill-color: #222222 !important;
+    opacity: 1 !important;
+}
+
+/* 이메일, 비밀번호 라벨 */
+div[data-testid="stDialog"]
+[data-testid="stWidgetLabel"],
+div[data-testid="stDialog"]
+[data-testid="stWidgetLabel"] p,
+div[data-testid="stDialog"]
+[data-testid="stTextInput"] label,
+div[data-testid="stDialog"]
+[data-testid="stTextInput"] label p {
+    color: #222222 !important;
+    -webkit-text-fill-color: #222222 !important;
+    opacity: 1 !important;
+}
+
+/* 다른 로그인 방식 버튼 - 기본 상태 */
+div[data-testid="stDialog"]
+.st-key-cu_login_back_button button {
+    background-color: #151820 !important;
+    border: 1px solid #343741 !important;
+    box-shadow: none !important;
+}
+
+/* 다른 로그인 방식 버튼 - 마우스 올렸을 때 */
+div[data-testid="stDialog"]
+.st-key-cu_login_back_button button:hover,
+div[data-testid="stDialog"]
+.st-key-cu_login_back_button button:focus,
+div[data-testid="stDialog"]
+.st-key-cu_login_back_button button:active {
+    background-color: #151820 !important;
+    border-color: #343741 !important;
+    box-shadow: none !important;
+}
+
+/* 버튼 글씨 색상 고정 */
+div[data-testid="stDialog"]
+.st-key-cu_login_back_button button p,
+div[data-testid="stDialog"]
+.st-key-cu_login_back_button button:hover p,
+div[data-testid="stDialog"]
+.st-key-cu_login_back_button button:focus p {
+    color: #FFFFFF !important;
+    -webkit-text-fill-color: #FFFFFF !important;
+    opacity: 1 !important;
+}
+
+
 </style>
 """
 
