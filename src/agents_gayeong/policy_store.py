@@ -30,7 +30,7 @@ STORE_PATH = os.path.join("data", "policy_store_gayeong.json")
 # ---------------------------------------------------------------
 
 def backend():
-    return os.getenv("STORE_BACKEND", "file").strip().lower()      # 실행할 때마다 읽음 (.env 로딩 순서와 무관)
+    return os.getenv("STORE_BACKEND", "supabase").strip().lower()      # 실행할 때마다 읽음 (.env 로딩 순서와 무관)
 
 
 POLICY_TABLE = os.getenv("POLICY_TABLE", "policies")
