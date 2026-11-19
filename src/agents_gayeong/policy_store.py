@@ -79,7 +79,7 @@ def _db():
     global _client
     if _client is None:
         from supabase import create_client
-        key = os.getenv("SUPABASE_KEY") or os.getenv("SUPABASE_SECRET_KEY")    # 새 키 이름도 인식
+        key = os.getenv("SUPABASE_SECRET_KEY") or os.getenv("SUPABASE_KEY")    # 새 키 이름도 인식
         if not key:
             raise RuntimeError(".env 에 SUPABASE_SECRET_KEY(또는 SUPABASE_KEY)가 없습니다.")
         _client = create_client(os.environ["SUPABASE_URL"], key)
