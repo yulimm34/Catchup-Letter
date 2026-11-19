@@ -11,6 +11,7 @@
   python -X utf8 -m src.agents_gayeong.youth_source --rebuild  # 강제로 다시 받기
 """
 
+import html
 import json
 import os
 import re
@@ -165,7 +166,19 @@ def first_text(raw, *keys):
     return ""
 
 
+def unescape_all(value):
+    """온통청년 원문에 섞인 HTML 기호(&quot; &amp; &lt; 등)를 원래 글자로. 두 번 감싼 경우도 처리."""
+    if isinstance(value, str):
+        return html.unescape(html.unescape(value))
+    if isinstance(value, dict):
+        return {key: unescape_all(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [unescape_all(item) for item in value]
+    return value
+
+
 def to_common(policy):
+    policy = unescape_all(policy)
     raw = policy.get("raw_data") or {}
     period_text = policy.get("application_period_text") or ""
     apply_start, apply_end = parse_period(period_text)
