@@ -120,8 +120,9 @@ def decode_income(raw):
 
 
 def age_unlimited(raw):
-    """연령 제한 여부 항목이 'N' 이면 나이 제한 없음."""
-    return str(raw_get(raw, "age_limit") or "").upper() == "N"
+    """연령 제한 여부(sprtTrgtAgeLmtYn) 가 'Y' 이면 나이 제한 없음.
+    온통청년 화면으로 확인: Y → '제한없음' (나이 숫자가 있어도 무시), N → '만 19세~만 39세' 처럼 숫자 사용."""
+    return str(raw_get(raw, "age_limit") or "").upper() == "Y"
 
 
 # ---------------------------------------------------------------

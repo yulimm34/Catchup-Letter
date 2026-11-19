@@ -56,8 +56,8 @@ def in_scope(policy):
         return True
     return region_names.in_scope(policy.get("region"), TARGET_SIDOS, INCLUDE_NATIONWIDE, INCLUDE_UNKNOWN_REGION)
 
-# 수집 연도: 이 날짜 이후에도 유효한 정책만 저장 (지난해에 끝난 정책 제외). .env 에서 비우면 연도 제한 없음.
-POLICY_FROM_DATE = os.getenv("POLICY_FROM_DATE", "2026-01-01").strip()
+# 기본값: 올해 1월 1일 (한국 시간). .env 에 POLICY_FROM_DATE=2026-01-01 처럼 넣으면 그 날짜로 고정.
+POLICY_FROM_DATE = (os.getenv("POLICY_FROM_DATE") or f"{schema.base_date()[:4]}-01-01").strip()
 _TITLE_YEAR = re.compile(r"(20[12]\d)(?=년|\s|\)|\]|\.|-|$)")
 
 
