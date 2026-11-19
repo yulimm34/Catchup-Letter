@@ -33,7 +33,7 @@ RETRY_WAIT = 15      # 다시 시도하기 전 쉬는 시간(초)
 # ---------------------------------------------------------------
 
 TOTAL_URL = "https://www.youthcenter.go.kr/go/ythip/getPlcy"   # 온통청년 청년정책 API (전체 건수 확인용)
-
+DETAIL_URL = "https://www.youthcenter.go.kr/youthPolicy/ythPlcyTotalSearch/ythPlcyDetail/{}"  # 온통청년 정책 상세 페이지
 
 def fetch_total():
     """온통청년이 알려 주는 전체 정책 수 (끝까지 받았는지 판단용). 알 수 없으면 None."""
@@ -221,7 +221,8 @@ def to_common(policy):
         "policy_id": policy["policy_id"],
         "title": policy.get("policy_name"),
         "source": "온통청년",
-        "source_url": policy.get("source_url"),
+        # 참고 사이트 주소가 없으면 온통청년 정책 상세 페이지를 원문으로
+        "source_url": policy.get("source_url") or DETAIL_URL.format(policy["policy_id"]),
         "category": [policy["category"]] if policy.get("category") else [],
         "keywords": split_list(raw.get("plcyKywdNm")),
         "region": policy_regions(policy),

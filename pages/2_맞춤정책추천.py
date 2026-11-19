@@ -4,7 +4,7 @@ import hashlib
 import json
 from datetime import date, datetime
 from pathlib import Path
-from html import escape
+from html import escape, unescape
 from urllib.parse import urlparse
 from orchestrator.detail import get_detail_summary
 
@@ -1480,6 +1480,35 @@ button[data-testid="stBaseButton-primary"]::before {
     height: 42px !important;
     min-height: 42px !important;
     box-sizing: border-box !important;
+}
+
+/* AI 요약 펼침: 항목 이름 + 내용 표 형식 */
+.ai-section {
+    margin: 6px 0 4px;
+    color: #1F1A19;
+    font-size: 13px;
+    font-weight: 800;
+}
+
+.ai-row {
+    display: flex;
+    gap: 10px;
+    padding: 6px 0;
+    border-bottom: 1px solid #EEF1F4;
+    font-size: 12px;
+    line-height: 1.55;
+}
+
+.ai-label {
+    flex: 0 0 56px;
+    color: #536B85;
+    font-weight: 700;
+}
+
+.ai-value {
+    flex: 1;
+    color: #1F1A19;
+    word-break: keep-all;
 }
 
 </style>
@@ -2993,6 +3022,48 @@ def policy_source_url(data):
             return value
     return None
 
+def card_period_and_badge(data):
+    """카드 배지(5가지)와 신청기간 문구. 수집 에이전트가 정리한 apply_type 과 신청 시작·마감일로 계산한다.
+    배지: 마감 / 상시 / D-N(당일 D-DAY) / 예정 / 확인필요"""
+    kind = text_value(data.get("apply_type")) or None
+    start = text_value(data.get("application_start"))[:10] or None
+    end = text_value(data.get("application_end"))[:10] or None
+    today_text = date.today().isoformat()
+
+    if kind == "마감" or (end and end < today_text):
+        badge = "마감"
+    elif kind == "상시":
+        badge = "상시"
+    elif kind == "예정" or (start and start > today_text):
+        badge = "예정"
+    elif end:
+        try:
+            days = (date.fromisoformat(end) - date.today()).days
+            badge = "D-DAY" if days == 0 else f"D-{days}"
+        except ValueError:
+            badge = "확인필요"
+    elif kind == "기간":
+        badge = "상시"                      # 시작일만 있고 마감일 없이 접수 중
+    else:
+        badge = "확인필요"                  # 운영중(운영기간만 있음) 포함
+
+    dot = lambda value: value.replace("-", ".")
+    if kind == "상시":
+        label = "상시"
+    elif end:
+        label = f"~ {dot(end)}"
+    elif start:
+        label = f"{dot(start)} ~"
+    elif kind == "예정":
+        label = "모집 예정"
+    elif kind == "운영중":
+        label = "운영 중 · 공고 확인"
+    elif kind == "마감":
+        label = "마감"
+    else:
+        label = "공고 확인 필요"
+    return badge, label
+
 
 def show_policy_card(policy, card_key):
     data = policy.to_dict()
@@ -3004,40 +3075,27 @@ def show_policy_card(policy, card_key):
     period = text_value(data.get("application_period_text"), "공식 공고 확인 필요")
     deadline = data.get("_deadline")
 
-    # 신청 상태 판단 함수에서 계산한 배지를 그대로 사용
-    status_name = str(
-        data.get("신청 배지") or "확인필요"
-    )
+    # 배지·신청기간: 수집 에이전트가 정리한 신청 유형(apply_type)과 날짜로 계산
+    status_name, period_label = card_period_and_badge(data)
 
-    if status_name in ("상시", "D-DAY") or re.fullmatch(
-        r"D-\d+", status_name
-    ):
+    if status_name in ("상시", "D-DAY") or re.fullmatch(r"D-\d+", status_name):
         status_class = "status-open"
-
     elif status_name == "마감":
         status_class = "status-close"
-
     else:
         status_class = "status-soon"
-        status_name = (
-            "예정" if status_name == "예정"
-            else "확인필요"
-        )
 
     saved_summary = load_policy_ai_summary(policy_id)
     one_liner = summary_display_text(saved_summary.get("한줄요약"))
     # 요약이 없다면 원문 일부만 미리보기로 사용 (AI 생성으로 표시하지 않음)
     preview = one_liner or support
+    # HTML 기호(&amp; &middot; 등)를 원래 글자로, 목록 기호(- ▪ ○ • ※ 등)는 지우기
+    name = unescape(unescape(name))
+    preview = unescape(unescape(preview))
+    preview = re.sub(r"(^|\s)(?:[-*▪▫■□◆◇●○◦•※▶▷►]+\s*)+", " ", preview)
     preview = re.sub(r"\s+", " ", preview).strip()
     if len(preview) > 100:
         preview = preview[:100].rstrip() + "…"
-
-    if isinstance(deadline, date):
-        period_label = f"~ {deadline.isoformat()}"
-    elif "상시" in period:
-        period_label = "상시"
-    else:
-        period_label = period[:35] + ("…" if len(period) > 35 else "")
 
     source_url = policy_source_url(data)
 
@@ -3130,46 +3188,39 @@ def show_policy_card(policy, card_key):
                 else:
                     st.warning("AI 요약을 생성하지 못했습니다.")
 
-            with st.container(key=f"policy_ai_panel_{card_key}", border=True):
+            with st.container(key=f"policy_ai_panel_{card_key}", border=False):
                 support_summary = saved_summary.get("지원내용") or {}
-                qualification_summary = saved_summary.get("지원자격") or {}
                 qualification_summary = saved_summary.get("지원자격") or {}
                 if not isinstance(support_summary, dict):
                     support_summary = {}
                 if not isinstance(qualification_summary, dict):
                     qualification_summary = {}
 
-                st.markdown("**지원내용**")
-                target = summary_display_text(support_summary.get("대상"))
-                content = summary_display_text(support_summary.get("내용"))
-                if not content:
-                    content = support if support != "지원 내용 확인 필요" else ""
-                for label, value in (("대상", target), ("내용", content)):
-                    if value:
-                        # DB의 원문이 매우 길더라도 카드 레이아웃을 크게 해치지 않도록 제한
-                        shortened = value[:350].rstrip() + ("…" if len(value) > 350 else "")
-                        st.markdown(
-                            f"- **{label}**: {escape(shortened)}",
-                            unsafe_allow_html=True,
-                        )
-                    else:
-                        st.markdown(f"- **{label}**: 원문 확인 필요")
+                def clean(value, limit):
+                    value = unescape(unescape(summary_display_text(value)))
+                    value = re.sub(r"(^|\s)(?:[-*▪▫■□◆◇●○◦•※▶▷►]+\s*)+", " ", value)
+                    value = re.sub(r"\s+", " ", value).strip()
+                    return value[:limit].rstrip() + ("…" if len(value) > limit else "")
 
-                st.markdown("**지원자격**")
-                for label in ("연령", "혼인여부", "거주지역", "소득"):
-                    value = summary_display_text(qualification_summary.get(label))
-                    if len(value) > 160:
-                        value = value[:160].rstrip() + "…"
-                    st.markdown(
-                        f"- **{label}**: {escape(value) if value else '원문 확인 필요'}",
-                        unsafe_allow_html=True,
+                def rows(items):
+                    return "".join(
+                        f'<div class="ai-row"><span class="ai-label">{escape(label)}</span>'
+                        f'<span class="ai-value">{escape(value or "공고 확인 필요")}</span></div>'
+                        for label, value in items
                     )
-                if not any(summary_display_text(qualification_summary.get(k)) for k in ("연령", "혼인여부", "거주지역", "소득")):
-                    original_eligibility = text_value(data.get("eligibility_text"))
-                    if original_eligibility:
-                        with st.expander("지원자격 원문 확인"):
-                            st.write(original_eligibility)
 
+                target = clean(support_summary.get("대상"), 200)
+                content = clean(support_summary.get("내용"), 200)
+                if not content and support != "지원 내용 확인 필요":
+                    content = clean(support, 200)
+
+                st.html(
+                    '<div class="ai-section">지원내용</div>'
+                    + rows([("대상", target), ("내용", content)])
+                    + '<div class="ai-section">지원자격</div>'
+                    + rows([(label, clean(qualification_summary.get(label), 160))
+                            for label in ("연령", "혼인여부", "거주지역", "소득", "취업상태")])
+                )
                 st.caption("AI 요약은 참고 정보입니다. 지원 조건은 공식 원문에서 최종 확인해 주세요.")
 
 def agent_results_to_dataframe(agent_items, sort_option):
@@ -3350,6 +3401,19 @@ html body .stApp .block-container {
     z-index: 100000 !important;
     background: #FFFFFF !important;
 }
+
+/* AI 요약 펼침: 테두리 대신 연한 회색 배경 */
+[class*="st-key-policy_ai_panel_"] {
+    background: #F8F8F7 !important;
+    border-radius: 10px !important;
+    padding: 10px 12px !important;
+}
+
+/* 마지막 줄은 밑줄 없이 */
+[class*="st-key-policy_ai_panel_"] .ai-row:last-child {
+    border-bottom: none;
+}
+
 </style>
 """)
 
@@ -3621,7 +3685,7 @@ with st.container(key="policy-main-area"):
                 key="policy-deadline-box"
             ):
                 st.checkbox(
-                    "마감 (접수 중인 정책만 보기)",
+                    "마감 제외 (접수 중인 정책만 보기)",
                     key="policy_exclude_closed",
                     help=(
                         "모집 종료로 확인된 정책을 제외합니다. "
