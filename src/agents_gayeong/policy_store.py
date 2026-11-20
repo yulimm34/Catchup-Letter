@@ -17,6 +17,10 @@
 import json
 import os
 
+from dotenv import load_dotenv
+
+load_dotenv()      # 화면(Streamlit)에서 먼저 불려도 .env 의 비밀 키를 읽고 연결하도록
+
 from src.agents_gayeong import region_names
 
 STORE_PATH = os.path.join("data", "policy_store_gayeong.json")
@@ -30,7 +34,7 @@ STORE_PATH = os.path.join("data", "policy_store_gayeong.json")
 # ---------------------------------------------------------------
 
 def backend():
-    return os.getenv("STORE_BACKEND", "file").strip().lower()      # 실행할 때마다 읽음 (.env 로딩 순서와 무관)
+    return os.getenv("STORE_BACKEND", "supabase").strip().lower()      # 실행할 때마다 읽음 (.env 로딩 순서와 무관)
 
 
 POLICY_TABLE = os.getenv("POLICY_TABLE", "policies")
@@ -75,15 +79,28 @@ def _file_save(store):
 _client = None
 
 
+_agent_client = None
+
+
+def _env_file_value(name):
+    """.env 파일에 적힌 값을 직접 읽는다 (화면 코드가 환경 변수를 바꿔도 영향 없음)."""
+    from dotenv import dotenv_values, find_dotenv
+    return (dotenv_values(find_dotenv(usecwd=True)) or {}).get(name)
+
+
 def _db():
-    global _client
-    if _client is None:
+    """에이전트 전용 DB 연결. 저장 권한이 필요하므로 .env 파일의 비밀 키를 먼저 쓴다.
+    (다른 코드가 policy_store._client 를 공개 키 연결로 바꿔도 영향 없음)"""
+    global _agent_client
+    if _agent_client is None:
         from supabase import create_client
-        key = os.getenv("SUPABASE_KEY") or os.getenv("SUPABASE_SECRET_KEY")    # 새 키 이름도 인식
+        key = (_env_file_value("SUPABASE_SECRET_KEY") or os.getenv("SUPABASE_SECRET_KEY")
+               or os.getenv("SUPABASE_KEY"))
+        url = _env_file_value("SUPABASE_URL") or os.environ["SUPABASE_URL"]
         if not key:
             raise RuntimeError(".env 에 SUPABASE_SECRET_KEY(또는 SUPABASE_KEY)가 없습니다.")
-        _client = create_client(os.environ["SUPABASE_URL"], key)
-    return _client
+        _agent_client = create_client(url, key)
+    return _agent_client
 
 
 def _db_save(store):
@@ -102,17 +119,110 @@ def _db_save(store):
 
 
 def _db_load():
-    db, policies, start = _db(), [], 0
+    """
+    CATCHUP_SAFE_DB_LOAD_V2
+
+    Supabase 정책을 읽기 전용으로 조회한다.
+    수집 기록 조회가 불가능해도 정책은 반환한다.
+    """
+
+    db = _db()
+
+    policies = []
+    start = 0
+    last_refresh = None
+
+    # 1. 정책 전체 조회
     while True:
-        chunk = db.table(POLICY_TABLE).select("*").order("policy_id").range(start, start + PAGE - 1).execute().data
-        policies += [{k: v for k, v in row.items() if k != "refreshed_at"} for row in chunk]
+        response = (
+            db.table(POLICY_TABLE)
+            .select("*")
+            .order("policy_id")
+            .range(start, start + PAGE - 1)
+            .execute()
+        )
+
+        chunk = response.data or []
+
+        for row in chunk:
+
+            refreshed = row.get("refreshed_at")
+
+            if refreshed is not None:
+                refreshed = str(refreshed)
+
+                if (
+                    last_refresh is None
+                    or refreshed > last_refresh
+                ):
+                    last_refresh = refreshed
+
+            policy = {
+                key: value
+                for key, value in row.items()
+                if key != "refreshed_at"
+            }
+
+            policies.append(policy)
+
         if len(chunk) < PAGE:
             break
+
         start += PAGE
-    runs = db.table(RUN_TABLE).select("*").order("updated_at", desc=True).limit(1).execute().data
-    last = runs[0] if runs else {}
-    return {"updated_at": last.get("updated_at"), "base_date": last.get("base_date"),
-            "mode": last.get("mode"), "sources": last.get("sources") or {}, "policies": policies}
+
+    # 2. 정책 출처별 건수 계산
+    source_counts = {}
+
+    for policy in policies:
+        source = policy.get("source")
+
+        if source:
+            source_counts[source] = (
+                source_counts.get(source, 0) + 1
+            )
+
+    # 3. 수집 기록 조회
+    last_run = {}
+
+    try:
+        response = (
+            db.table(RUN_TABLE)
+            .select(
+                "updated_at, base_date, mode, sources"
+            )
+            .order("updated_at", desc=True)
+            .limit(1)
+            .execute()
+        )
+
+        if response.data:
+            last_run = response.data[0]
+
+    except Exception:
+        # 수집 기록 조회에 실패해도
+        # 정책 검색은 계속 진행한다.
+        last_run = {}
+
+    # 4. 수집 기록이 없는 경우 출처 정보 보완
+    sources = last_run.get("sources")
+
+    if not isinstance(sources, dict) or not sources:
+        sources = {
+            name: {"count": count}
+            for name, count in source_counts.items()
+        }
+
+    return {
+        "updated_at": (
+            last_run.get("updated_at")
+            or last_refresh
+        ),
+        "base_date": last_run.get("base_date"),
+        "mode": last_run.get("mode"),
+        "sources": sources,
+        "policies": policies,
+    }
+
 
 
 # ---------------------------------------------------------------

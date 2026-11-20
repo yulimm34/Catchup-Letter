@@ -24,6 +24,7 @@
 """
 
 import os
+import re
 import sys
 from datetime import datetime
 
@@ -55,6 +56,30 @@ def in_scope(policy):
         return True
     return region_names.in_scope(policy.get("region"), TARGET_SIDOS, INCLUDE_NATIONWIDE, INCLUDE_UNKNOWN_REGION)
 
+# 기본값: 올해 1월 1일 (한국 시간). .env 에 POLICY_FROM_DATE=2026-01-01 처럼 넣으면 그 날짜로 고정.
+POLICY_FROM_DATE = (os.getenv("POLICY_FROM_DATE") or f"{schema.base_date()[:4]}-01-01").strip()
+_TITLE_YEAR = re.compile(r"(20[12]\d)(?=년|\s|\)|\]|\.|-|$)")
+
+
+def is_current(policy, raw_item=None):
+    """2026년 정책인지 (지난해에 끝난 정책이면 False).
+    1. 신청 마감일이 있으면 → 2026-01-01 이후인지
+    2. 없으면 운영 종료일 → 2026-01-01 이후인지
+    3. 날짜가 없으면 정책 이름의 연도('2025년 OO') → 2026년보다 앞이면 제외
+    4. 아무 근거가 없으면(상시 등) → 남김"""
+    if not POLICY_FROM_DATE:
+        return True
+    end = policy.get("apply_end")
+    if end:
+        return end >= POLICY_FROM_DATE
+    from src.agents_gayeong import youth_codes
+    _, business_end = youth_codes.business_period((raw_item or {}).get("raw_data") or {})
+    if business_end:
+        return business_end >= POLICY_FROM_DATE
+    years = [int(y) for y in _TITLE_YEAR.findall(policy.get("title") or "")]
+    if years and max(years) < int(POLICY_FROM_DATE[:4]):
+        return False
+    return True
 
 def trim_region(policy):
     """서울·경기와 다른 시·도를 함께 대상으로 하는 정책은 지역 목록에서 서울·경기만 남긴다.
@@ -103,14 +128,17 @@ def refresh(client=None, on_progress=None, fetch_youth=True):
         else:
             raw, complete, reason = youth_source.load_cache(), True, "기존 캐시 사용"
         if complete:
-            refined = [schema.finalize(youth_source.to_common(item)) for item in raw]
-            kept_in_scope = [trim_region(p) for p in refined if in_scope(p)]
+            refined = [(schema.finalize(youth_source.to_common(item)), item) for item in raw]
+            in_area = [(p, item) for p, item in refined if in_scope(p)]
+            kept_in_scope = [trim_region(p) for p, item in in_area if is_current(p, item)]
             today += kept_in_scope
-            dropped = len(refined) - len(kept_in_scope)
+            dropped = len(refined) - len(in_area)
+            past = len(in_area) - len(kept_in_scope)
             sources[YOUTH] = {"count": len(kept_in_scope), "replaced": True,
-                              "note": (reason or "전체 수집") + f" · 받은 {len(raw)}건 중 범위 밖 {dropped}건 제외"}
+                              "note": (reason or "전체 수집") + f" · 받은 {len(raw)}건 중 범위 밖 {dropped}건 제외"
+                                      + f" · 지난해 정책 {past}건 제외"}
             report("youth_done", f"온통청년 {len(raw)}건 정제 → 수집 범위({', '.join(TARGET_SIDOS) or '전국'}) "
-                                 f"{len(kept_in_scope)}건 저장, 범위 밖 {dropped}건 제외")
+                                 f"{len(kept_in_scope)}건 저장, 범위 밖 {dropped}건 제외, 지난해 정책 {past}건 제외")
         else:
             kept = yesterday_by_source.get(YOUTH, [])
             today += kept
@@ -136,7 +164,9 @@ def refresh(client=None, on_progress=None, fetch_youth=True):
                 from openai import OpenAI
                 client = OpenAI()
             fields = eunpyeong_source.extract_fields(fetched["raw_text"], client)
-            today.append(schema.finalize(eunpyeong_source.to_common(page, fetched, fields)))
+            local_policy = schema.finalize(eunpyeong_source.to_common(page, fetched, fields))
+            if is_current(local_policy):
+                today.append(local_policy)
             fresh += 1
         except Exception as error:
             print(f"  [갱신] {LOCAL} 수집 실패: {page['url']} ({error})")

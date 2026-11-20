@@ -44,8 +44,8 @@ CONCURRENCY = 5                 # 한 줄 요약: 정책 하나씩, 동시에 �
 ONE_LINER_INPUT_CHARS = 2000    # 한 줄 요약에 보내는 원문 길이 (비용 조절)
 DETAIL_INPUT_CHARS = 6000       # 롤다운 요약에 보내는 원문 길이
 ONE_LINER_MAX_CHARS = 40        # 카드 한 줄 요약 길이
-TARGET_MAX_CHARS = 60           # 롤다운 · 대상
-CONTENT_MAX_CHARS = 80          # 롤다운 · 내용
+TARGET_MAX_CHARS = 80           # 롤다운 · 대상
+CONTENT_MAX_CHARS = 100          # 롤다운 · 내용
 REGION_SHOW_MAX = 3             # 거주지역: 이보다 많으면 'OO, OO 외 N곳'
 
 UNKNOWN = "원문 확인 필요"
@@ -63,7 +63,9 @@ ONE_LINER_PROMPT = f"""너는 청년정책 카드에 들어갈 '한 줄 요약'�
 - {ONE_LINER_MAX_CHARS}자 이내, 명사형으로 끝낸다. (예: "연 1회 8만원 한도 내 자격증 응시료 지원")
 - 금액·횟수·기간 숫자는 원문 그대로 쓴다. 계산하거나 바꾸지 않는다.
 - 원문에 지원 금액이 없으면 무엇을 지원하는지만 쓴다.
-- 근거에는 원문 문장(또는 일부)을 한 글자도 바꾸지 말고 그대로 복사한다.
+- 정책 이름만 봐도 무슨 정책인지 알 수 있게 쓴다. 목록 기호(-, ▪, ○)나 '지원대상:' 같은 항목 이름은 쓰지 않는다.
+- 형식: "[무엇을] [얼마나·몇 번] 지원/제공/운영" 으로 끝낸다.
+- 근거: 이 요약의 바탕이 된 원문 내용을 짧게 쓴다. 조사·꾸밈말은 빼도 되지만, 핵심 단어(명사·숫자)는 원문 글자 그대로 쓴다.
 
 아래 JSON 만 출력한다. 다른 문장이나 ``` 표시는 쓰지 않는다.
 {{"한줄요약": "", "근거": ""}}
@@ -76,8 +78,13 @@ DETAIL_PROMPT = f"""너는 청년정책 'AI 요약' 화면의 지원내용을 �
 
 규칙
 - 원문에 있는 내용만 쓴다. 금액·나이·횟수는 원문 숫자 그대로.
+- 나이는 원문 표현 그대로 쓴다. (예: "만 19~39세", "1987년생~2007년생", "부부 모두 만 49세 이하")
+- 목록 기호(-, ▪, ○)나 '지원대상:' 같은 항목 이름 없이, 한 문장으로 핵심만 쓴다.
 - 원문에 없으면 "{UNKNOWN}", 근거는 빈 문자열.
-- 각 항목의 근거에는 원문 문장(또는 일부)을 한 글자도 바꾸지 말고 그대로 복사한다.
+- 형식을 모든 정책에서 똑같이 맞춘다.
+  대상: "[거주지역] [나이] [자격 조건] [대상]"  (예: "서울 거주 만 19~39세 미취업 청년")
+  내용: "[지원 항목] [금액·횟수·기간]"          (예: "자격증 응시료 연 1회 최대 10만원")
+- 근거: 각 항목의 바탕이 된 원문 내용을 짧게 쓴다. 조사·꾸밈말은 빼도 되지만, 핵심 단어(명사·숫자)는 원문 글자 그대로 쓴다.
 
 아래 JSON 만 출력한다. 다른 문장이나 ``` 표시는 쓰지 않는다.
 {{"대상": {{"요약": "", "근거": ""}}, "내용": {{"요약": "", "근거": ""}}}}
@@ -147,8 +154,31 @@ NUMBER = re.compile(r"\d[\d,]*")
 
 
 def squash(text):
-    return re.sub(r"[\s,]+", "", text or "")
+    """근거 비교용: 글자·숫자만 남긴다 (띄어쓰기, 쉼표, 따옴표, 목록 기호 차이는 무시)."""
+    return re.sub(r"[^0-9A-Za-z가-힣]", "", text or "")
 
+# 근거 검사: 근거를 줄여 써도 되지만(조사·꾸밈말 생략), 핵심 단어(명사·숫자)는 원문에 있어야 한다.
+GROUNDED_RATIO = 0.7            # 근거의 핵심 단어 중 이 비율 이상이 원문에 있으면 통과
+_ENDINGS = re.compile(r"(으로서|에서는|에게는|으로는|이라는|에서|에게|까지|부터|으로|하는|하여|해서|하고|이며|이고|라는|"
+                      r"은|는|이|가|을|를|의|에|로|와|과|도|만|및|등)$")
+
+def content_words(text):
+    """근거에서 핵심 단어만: 글자·숫자 덩어리에서 끝의 조사·어미를 떼고, 두 글자 이상(숫자는 그대로)만 남긴다."""
+    words = []
+    for word in re.findall(r"[0-9A-Za-z가-힣]+", text or ""):
+        if not word.isdigit() and len(word) > 2:
+            word = _ENDINGS.sub("", word)
+        if word.isdigit() or len(word) >= 2:
+            words.append(word)
+    return words
+
+def grounded(evidence, source):
+    words = content_words(evidence)
+    if not words:
+        return False
+    plain = squash(source)
+    found = sum(1 for word in words if squash(word) in plain)
+    return found / len(words) >= GROUNDED_RATIO
 
 def check_text(name, text, evidence, policy, max_chars):
     """한 칸 검사: 비어 있음 · 길이 · 근거가 원문에 있는지 · 숫자가 원문에 있는지."""
@@ -162,8 +192,8 @@ def check_text(name, text, evidence, policy, max_chars):
         issues.append(f"{name}: {max_chars}자를 넘음")
     if not (evidence or "").strip():
         issues.append(f"{name}: 근거 문장이 없음")
-    elif squash(evidence) not in squash(source):
-        issues.append(f"{name}: 근거 문장이 원문에 없음")
+    elif not grounded(evidence, source):
+        issues.append(f"{name}: 근거의 핵심 단어가 원문에 없음")
     allowed = {n.replace(",", "") for n in NUMBER.findall(source)}
     for number in NUMBER.findall(text):
         if number.replace(",", "") not in allowed:            # '20'이 '2007' 속에 있어도 통과시키지 않음
@@ -438,7 +468,15 @@ def summarize_detail(policy_id, client=None, on_progress=None, force=False):
         "detail_created_at": now(),
     })
     summary.setdefault("근거", {}).update(evidence)
-    policy_store.update_summary(policy_id, summary)
+    # 저장이 실패해도(DB 권한 없음 등) 만든 요약은 화면에 보여 준다. 다음에 누르면 다시 만든다.
+    try:
+        policy_store.update_summary(policy_id, summary)
+        save_error = None
+    except Exception as error:
+        save_error = str(error)
+    if save_error:
+        report("not_saved", "AI 요약을 만들었지만 저장하지 못했어요. (화면에는 보여 드려요)")
+        return envelope("success", summary, False, f"새로 만든 AI 요약 (저장 실패: {save_error})")
     report("done", "AI 요약을 만들었어요.")
     return envelope("success", summary, False, "새로 만든 AI 요약")
 

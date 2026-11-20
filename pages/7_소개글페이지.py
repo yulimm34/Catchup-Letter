@@ -2,6 +2,7 @@
 from pathlib import Path
 import streamlit as st
 import streamlit.components.v1 as components
+import base64
 
 from src.navbar import render_navbar
 
@@ -31,14 +32,22 @@ st.html("""
 
 /* 소개 페이지 */
 .stApp {
-    background: #FAF9F6 !important;
+    background: #FFFFFF !important;
 }
 
-/* 기존 상단바 아래에 화면 배치 */
+/* 메인 화면과 같은 너비·여백 */
 .block-container {
-    max-width: 1280px !important;
-    padding-top: 10px !important;
+    max-width: 100% !important;
+    padding-left: 8vw !important;
+    padding-right: 8vw !important;
+    padding-top: 0px !important;
     padding-bottom: 0 !important;
+}
+
+/* CSS 를 불러오는 보이지 않는 칸이 공간을 차지하지 않게 */
+[data-testid="stElementContainer"]:has(style),
+.element-container:has(style) {
+    display: none !important;
 }
 
 /* 기본 사이드바 숨김 */
@@ -77,110 +86,41 @@ body::-webkit-scrollbar {
 # 3. 기존 공통 상단바
 render_navbar()
 
-# 4. 고양이 SVG
-CAT_SVG = """
-<svg class="cat-svg"
-     viewBox="0 0 240 205"
-     xmlns="http://www.w3.org/2000/svg"
-     role="img"
-     aria-label="케찹레터 고양이">
+# 4. 고양이 이미지
+# 소개 화면은 iframe 안에서 그려져서 파일 경로로 불러올 수 없음 → base64로 변환해 직접 삽입
+IMG_DIR = ROOT / "assets" 
 
-    <ellipse
-        cx="111"
-        cy="184"
-        rx="80"
-        ry="10"
-        fill="#FFDADC"
-    />
 
-    <!-- 귀와 얼굴 -->
-    <path
-        d="
-        M43 92
-        L51 43
-        Q55 22 74 40
-        L89 58
-        Q111 50 133 59
-        L152 39
-        Q171 22 178 46
-        L182 95
-        Q196 118 184 145
-        Q169 173 111 174
-        Q52 174 37 145
-        Q25 119 43 92Z
-        "
-        fill="#FFFFFF"
-        stroke="#F02E2D"
-        stroke-width="5.5"
-        stroke-linejoin="round"
-        stroke-linecap="round"
-    />
+def cat_img(filename, alt):
+    path = IMG_DIR / filename
+    if not path.exists():
+        return ""
+    encoded = base64.b64encode(path.read_bytes()).decode()
+    return (
+        f'<img class="cat-img" '
+        f'src="data:image/png;base64,{encoded}" alt="{alt}">'
+    )
 
-    <!-- 눈 -->
-    <circle cx="85" cy="106" r="5"
-            fill="#F02E2D"/>
 
-    <circle cx="130" cy="106" r="5"
-            fill="#F02E2D"/>
+CAT_IMAGES = {
+    "__CAT_HERO__": cat_img("cat_hello.png", "인사하는 케찹레터 고양이"),
+    "__CAT_1__": cat_img("cat_saying.png", "웃는 케찹레터 고양이"),
+    "__CAT_2__": cat_img("cat_o0o.png", "궁금한 케찹레터 고양이"),
+    "__CAT_3__": cat_img("cat_^w^.png", "축하하는 케찹레터 고양이"),
+}
 
-    <!-- 코 -->
-    <path
-        d="M104 121 L117 121 L111 127Z"
-        fill="#F02E2D"
-    />
-
-    <!-- 입 -->
-    <path
-        d="
-        M111 127 Q101 138 96 128
-        M111 127 Q121 138 127 128
-        "
-        fill="none"
-        stroke="#F02E2D"
-        stroke-width="4"
-        stroke-linecap="round"
-    />
-
-    <!-- 오른쪽 발 -->
-    <path
-        d="
-        M165 145
-        Q176 128 188 131
-        Q204 133 205 147
-        Q204 161 184 171
-        Q167 179 157 163Z
-        "
-        fill="#FFFFFF"
-        stroke="#F02E2D"
-        stroke-width="5"
-        stroke-linejoin="round"
-    />
-
-    <!-- 반짝임 -->
-    <g stroke="#FFBD20"
-       stroke-width="5"
-       stroke-linecap="round">
-
-        <path d="M192 60 L208 48"/>
-        <path d="M199 77 L216 74"/>
-
-    </g>
-
-</svg>
-"""
-
-# 5. 움직이는 키워드
+# 5. 움직이는 키워드 (정책 분류 + 세부 키워드)
 KEYWORDS = [
-    ("▤", "트렌드"),
-    ("◉", "경제"),
-    ("♡", "생활정보"),
-    ("◇", "교육·학습"),
-    ("▣", "진로·취업"),
-    ("✚", "건강·복지"),
-    ("✿", "문화·예술"),
-    ("✈", "여행·힐링"),
-    ("✎", "자기계발"),
-    ("✦", "인사이트"),
+    ("💼", "일자리"),
+    ("🏠", "주거"),
+    ("📚", "교육·직업훈련"),
+    ("💰", "금융·복지·문화"),
+    ("🙋", "참여·기타"),
+    ("📝", "취업 준비"),
+    ("🔑", "월세·전세"),
+    ("🎓", "자격증"),
+    ("🐷", "청년 자산 형성"),
+    ("🚀", "창업"),
 ]
 
 
@@ -230,6 +170,7 @@ INTRO_HTML = """
 
 <style>
 
+
 /* 기본 설정 */
 
 * {
@@ -246,7 +187,7 @@ body {
 
     overflow: hidden;
 
-    background: #FAF9F6;
+    background: #FFFFFF;
 
     font-family:
         "Pretendard",
@@ -276,7 +217,7 @@ body {
 
     overflow: hidden;
 
-    background: #FAF9F6;
+    background: #FFFFFF;
 
     touch-action: pan-y;
 }
@@ -298,7 +239,7 @@ body {
 
     padding: 24px;
 
-    background: #FAF9F6;
+    background: #FFFFFF;
 
     opacity: 0;
     visibility: hidden;
@@ -338,15 +279,15 @@ body {
 
 /* 컷별 배경 */
 .story-slide:nth-child(2) {
-    background: #FFFCFA;
+    background: #FFFFFF;
 }
 
 .story-slide:nth-child(3) {
-    background: #FAF9F6;
+    background: #FFFFFF;
 }
 
 .story-slide:nth-child(4) {
-    background: #FFFCFA;
+    background: #FFFFFF;
 }
 
 /* 1컷 배너 */
@@ -368,7 +309,7 @@ body {
     background: linear-gradient(
         125deg,
         #FF5753 0%,
-        #F52C2C 45%,
+        #F4403D 45%,
         #D91D20 100%
     );
 
@@ -413,6 +354,7 @@ body {
     color: #FFFFFF;
 }
 
+
 .banner-badge {
     display: inline-block;
 
@@ -424,7 +366,7 @@ body {
     background: #FFFFFF;
     color: #D82424;
 
-    font-size: 13px;
+    font-size: 18px;
     font-weight: 800;
 }
 
@@ -432,10 +374,10 @@ body {
     color: #FFFFFF;
 
     font-size: clamp(30px,4.2vw,57px);
-    font-weight: 900;
+    font-weight: 800;
 
     letter-spacing: -2px;
-    line-height: 1.3;
+    line-height: 1.36;
 
     margin: 0;
     word-break: keep-all;
@@ -448,17 +390,22 @@ body {
 
     font-style: normal;
 
-    font-size: 1.16em;
-    color: #FFF3B2;
+    font-size: 1.5em;
+    font-weight: 900;
+    color: #FFFFFF;
+
+    background: linear-gradient(transparent 60%, rgba(255, 255, 255, .25) 60%, rgba(255, 255, 255, .25) 88%, transparent 88%);
+    line-height: 1.1;
+    padding: 0 4px;
 }
 
 .banner-copy p {
-    margin: 21px 0 0;
-
+    margin: 80px 0 0;
+    font-weight: 500;
     color: #FFFFFF;
 
-    font-size: clamp(13px,1.5vw,18px);
-    line-height: 1.8;
+    font-size: clamp(24px,2.5vw,32px);
+    line-height: 1.65;
 }
 
 .banner-cat {
@@ -469,8 +416,8 @@ body {
     justify-content: center;
 }
 
-.banner-cat .cat-svg {
-    width: min(100%,350px);
+.banner-cat .cat-img {
+    width: min(100%,750px);
 
     animation: cat-float 4s ease-in-out infinite;
 }
@@ -483,6 +430,12 @@ body {
     50% {
         transform: translateY(-12px);
     }
+}
+
+.hero-lead {
+    font-size: .8em;
+    font-weight: 700;
+    opacity: .9;
 }
 
 /* 배너 하단 키워드 */
@@ -547,7 +500,7 @@ body {
 }
 
 .ticker-icon {
-    color: #EF302B;
+    color: #F4403D;
     font-size: 16px;
 }
 
@@ -585,7 +538,7 @@ body {
 
     border-radius: 100px;
 
-    background: #F02E2D;
+    background: #F4403D;
     color: #FFFFFF;
 
     font-size: 13px;
@@ -597,7 +550,7 @@ body {
 
     color: #252525;
 
-    font-size: clamp(25px,3vw,42px);
+    font-size: clamp(25px,3vw,48px);
     line-height: 1.45;
 
     letter-spacing: -1.5px;
@@ -608,67 +561,85 @@ body {
 
 .story-title strong,
 .final-title strong {
-    color: #F02E2D;
+    color: #F4403D;
 }
 
 .story-cat {
-    width: clamp(140px,18vw,230px);
+    width: clamp(140px,18vw,200px);
 
     margin: 0 auto 18px;
 }
 
-.cat-svg {
+.cat-img {
     display: block;
 
     width: 100%;
     height: auto;
 }
 
-.question {
-    width: min(100%,480px);
+/* 말풍선 공통 */
+.question,
+.answer {
+    position: relative;
 
-    margin: 0 auto 16px;
+    width: min(100%, 720px);
 
-    padding: 15px 24px;
-
-    background: #FFE4CD;
-
-    border-radius: 100px;
+    text-align: center;
+    word-break: keep-all;
 
     color: #252525;
-
-    font-size: clamp(18px,2vw,25px);
-    font-weight: 900;
 }
 
+/* 질문 말풍선 (오른쪽, 사용자) */
+.question {
+        margin: 0 auto 18px;
+    padding: 15px 26px;
+
+    background: #DFE9F1;
+    border-radius: 26px 26px 0 26px;
+
+    font-size: clamp(20px, 2vw, 25px);
+    font-weight: 700;
+}
+
+.question::after {
+    content: "";
+    position: absolute;
+    right: -16px;
+    bottom: 0;
+
+    border-left: 18px solid #DFE9F1;
+    border-top: 14px solid transparent;
+}
+
+/* 답변 말풍선 (왼쪽, 고양이) */
 .answer {
-    width: min(100%,730px);
-
     margin: 0 auto;
+    padding: 22px 28px;
 
-    padding: 23px 28px;
+    background: #FDECEB;
+    border-radius: 30px 30px 30px 0;
 
-    background: #DFEEFD;
-
-    border-radius: 33px;
-
-    color: #252525;
-
-    font-size: clamp(17px,1.85vw,24px);
-    font-weight: 800;
-
+    font-size: clamp(20px, 2vw, 25px);
+    font-weight: 700;
     line-height: 1.6;
+}
 
-    word-break: keep-all;
+.answer::after {
+    content: "";
+    position: absolute;
+    left: -16px;
+    bottom: 0;
+
+    border-right: 18px solid #FDECEB;
+    border-top: 14px solid transparent;
 }
 
 .answer strong {
-    color: #1457B8;
+    color: #F4403D;
 }
 
 /* 실제 순차 등장 애니메이션 */
-
-/* 처음에는 화면 아래에 숨기고 화면이 active 상태가 된 다음 각 요소가 차례대로 위로 올라옴 */
 
 .reveal-item {
     opacity: 0;
@@ -714,6 +685,57 @@ body {
     transition-delay: .72s;
 }
 
+/* 글자 위 강조점 (직접 그리기) */
+.dot {
+    position: relative;
+}
+
+.dot::before {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: -0.12em;
+
+    width: 0.12em;
+    height: 0.12em;
+
+    border-radius: 50%;
+    background: currentColor;
+    transform: translateX(-50%);
+}
+
+/* 고양이 발밑 그림자 */
+.banner-cat,
+.story-cat {
+    position: relative;
+}
+
+.banner-cat::after,
+.story-cat::after {
+    content: "";
+
+    position: absolute;
+    left: 50%;
+    bottom: 14%;
+
+    width: 60%;
+    height: 8%;
+
+    transform: translateX(-50%);
+
+    border-radius: 50%;
+    background: rgba(244, 64, 61, .16);
+    filter: blur(5px);
+
+    z-index: -1;
+}
+
+/* 빨간 배너 위에서는 어두운 그림자 */
+.banner-cat::after {
+    width: 45%;
+    background: rgba(90, 0, 0, .28);
+}
+
 /* 마지막 컷 */
 
 .final-title {
@@ -740,7 +762,7 @@ body {
 
     padding: 15px 22px;
 
-    background: #F02E2D;
+    background: #F4403D;
 
     border-radius: 100px;
 
@@ -751,7 +773,7 @@ body {
     font-size: clamp(16px,2vw,22px);
     font-weight: 850;
 
-    box-shadow: 0 12px 26px rgba(240,46,45,.2);
+    box-shadow: 0 12px 26px rgba(244, 64, 61, .2);
 
     transition:
         background .2s ease,
@@ -804,7 +826,7 @@ body {
         font-size: 11px;
     }
 
-    .banner-cat .cat-svg {
+    .banner-cat .cat-img {
         width: min(45vw,165px);
     }
 
@@ -835,7 +857,7 @@ body {
     .answer {
         font-size: 16px;
         padding: 16px;
-        border-radius: 23px;
+        border-radius: 22px 22px 22px 0;
     }
 
     .final-title {
@@ -882,7 +904,7 @@ body {
         filter: none !important;
     }
 
-    .banner-cat .cat-svg,
+    .banner-cat .cat-img,
     .ticker-track {
         animation: none !important;
     }
@@ -907,25 +929,25 @@ body {
                 <div class="banner-copy">
 
                     <span class="banner-badge">
-                        ✉ 청년 정책 뉴스레터 플랫폼
+                        💌 청년정책 뉴스레터 플랫폼
                     </span>
 
                     <h1>
-                        세상이 궁금해?<br>
-                        쉽고 재밌는 지식 플랫폼,<br>
+                        <span class="hero-lead">청년정책, 아직도 찾아 헤매?</span><br>
+                        나에게 __DOT_TEXT__,<br>
                         <em>케찹레터!</em>
                     </h1>
 
                     <p>
-                        복잡한 청년정책,<br>
-                        이제 한곳에서 쉽고 재미있게<br>
-                        발견하고 받아보세요.
+                        복잡한 조건도, 어려운 정책도<br>
+                        쉽고 간편하게 확인하고<br>
+                        관심 있는 소식만 모아보세요.
                     </p>
 
                 </div>
 
                 <div class="banner-cat">
-                    __CAT__
+                    __CAT_HERO__
                 </div>
 
             </div>
@@ -950,13 +972,13 @@ body {
             <h2 class="story-title reveal-item reveal-2">
 
                 케찹레터는
-                <strong>청년 정책을 한눈에 보는</strong><br>
+                <strong>청년정책을 한눈에 보는</strong><br>
                 플랫폼이에요!
 
             </h2>
 
             <div class="story-cat reveal-item reveal-3">
-                __CAT__
+                __CAT_1__
             </div>
 
             <div class="question reveal-item reveal-4">
@@ -965,12 +987,12 @@ body {
 
             <div class="answer reveal-item reveal-5">
 
+                한 번의 설정으로
                 <strong>
-                    일자리, 주거, 교육&직업훈련,<br>
-                    금융&복지&문화, 참여&기타
-                </strong>를<br>
+                    일자리부터 주거, 교육까지
+                </strong><br>
 
-                나에게 맞는 정책으로 전해드려요!
+                나에게 맞는 청년정책을 전해드려요!
 
             </div>
 
@@ -994,7 +1016,7 @@ body {
             </h2>
 
             <div class="story-cat reveal-item reveal-3">
-                __CAT__
+                __CAT_2__
             </div>
 
             <div class="question reveal-item reveal-4">
@@ -1003,11 +1025,10 @@ body {
 
             <div class="answer reveal-item reveal-5">
 
-                <strong>catch up</strong>처럼
-                꼭 필요한 정보를<br>
+                <strong>Your chance to catch up!</strong>
+                <br>
 
-                한 번에, 보기 좋게 모아<br>
-                전해드리기 때문이에요.
+                 놓치지 않도록 케찹레터가 챙겨드려요!
 
             </div>
 
@@ -1027,11 +1048,12 @@ body {
             </div>
 
             <h2 class="story-title reveal-item reveal-2">
-                나에게 맞는 정책을 찾아보세요
+                놓치지 말고, Catch Up!
             </h2>
 
-            <div class="story-cat reveal-item reveal-3">
-                __CAT__
+            <div class="story-cat cat-sign reveal-item reveal-3">
+                __CAT_3__
+             
             </div>
 
             <h2 class="final-title reveal-item reveal-4">
@@ -1327,15 +1349,28 @@ slides[0].classList.add("active");
 """
 
 # 12. 실제 HTML 삽입
-INTRO_HTML = INTRO_HTML.replace(
-    "__CAT__",
-    CAT_SVG,
-)
+for placeholder, img_html in CAT_IMAGES.items():
+    INTRO_HTML = INTRO_HTML.replace(placeholder, img_html)
 
 INTRO_HTML = INTRO_HTML.replace(
     "__TICKER__",
     build_ticker(),
 )
+
+
+def add_dots(text):
+    # 띄어쓰기를 제외한 글자마다 강조점 span으로 감싸기
+    return "".join(
+        f'<span class="dot">{ch}</span>' if ch.strip() else ch
+        for ch in text
+    )
+
+
+INTRO_HTML = INTRO_HTML.replace(
+    "__DOT_TEXT__",
+    add_dots("딱 맞는 청년정책"),
+)
+
 
 # 13. Streamlit 페이지 이동 버튼
 

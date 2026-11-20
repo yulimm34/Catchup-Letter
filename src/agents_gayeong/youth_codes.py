@@ -107,7 +107,10 @@ def decode_income(raw):
     etc = str(raw_get(raw, "income_etc") or "").strip()
     if kind == "연소득":
         parts = [f"{low}만원 이상" if low else "", f"{high}만원 이하" if high else ""]
-        text = "연소득 " + " ~ ".join(p for p in parts if p) if (low or high) else etc
+        base = "연소득 " + " ~ ".join(p for p in parts if p) if (low or high) else ""
+        # 원문 설명(예: 일반 가구 1.3억 / 맞벌이 2억)이 있으면 숫자만 남기지 않고 원문을 그대로 보여 준다.
+        # value(상한)는 검색·매칭이 쓰므로 그대로 둔다.
+        text = etc or base
         return {"text": text, "type": "연소득", "value": high}
     if kind == NO_LIMIT:
         return {"text": "제한없음", "type": NO_LIMIT, "value": None}
@@ -117,8 +120,9 @@ def decode_income(raw):
 
 
 def age_unlimited(raw):
-    """연령 제한 여부 항목이 'N' 이면 나이 제한 없음."""
-    return str(raw_get(raw, "age_limit") or "").upper() == "N"
+    """연령 제한 여부(sprtTrgtAgeLmtYn) 가 'Y' 이면 나이 제한 없음.
+    온통청년 화면으로 확인: Y → '제한없음' (나이 숫자가 있어도 무시), N → '만 19세~만 39세' 처럼 숫자 사용."""
+    return str(raw_get(raw, "age_limit") or "").upper() == "Y"
 
 
 # ---------------------------------------------------------------

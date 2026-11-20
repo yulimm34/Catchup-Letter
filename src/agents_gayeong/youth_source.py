@@ -11,6 +11,7 @@
   python -X utf8 -m src.agents_gayeong.youth_source --rebuild  # 강제로 다시 받기
 """
 
+import html
 import json
 import os
 import re
@@ -24,14 +25,15 @@ PAGE_SIZE = 100      # API 가 100을 거부하면 20 으로 낮추세요.
 MAX_PAGES = 100
 MAX_RESULTS = 10     # 에이전트에게 넘길 최대 건수
 REQUEST_DELAY = 2.0  # 페이지 사이 쉬는 시간(초). 403 이 나면 늘리세요.
-
+PAGE_RETRIES = 3     # 페이지 요청이 실패하면 다시 시도할 횟수
+RETRY_WAIT = 15      # 다시 시도하기 전 쉬는 시간(초)
 
 # ---------------------------------------------------------------
 # 캐시
 # ---------------------------------------------------------------
 
 TOTAL_URL = "https://www.youthcenter.go.kr/go/ythip/getPlcy"   # 온통청년 청년정책 API (전체 건수 확인용)
-
+DETAIL_URL = "https://www.youthcenter.go.kr/youthPolicy/ythPlcyTotalSearch/ythPlcyDetail/{}"  # 온통청년 정책 상세 페이지
 
 def fetch_total():
     """온통청년이 알려 주는 전체 정책 수 (끝까지 받았는지 판단용). 알 수 없으면 None."""
@@ -55,11 +57,25 @@ def fetch_all(max_pages=MAX_PAGES, delay=REQUEST_DELAY):
     if expected:
         print(f"온통청년 전체 {expected}건")
     for page in range(1, max_pages + 1):
-        try:
-            items = fetch_policies(page=page, page_size=PAGE_SIZE)
-        except Exception as error:
+        error = None
+        for attempt in range(1, PAGE_RETRIES + 2):          # 실패하면 잠시 쉬었다가 같은 페이지를 다시 요청
+            try:
+                items = fetch_policies(page=page, page_size=PAGE_SIZE)
+                error = None
+                break
+            except Exception as exc:
+                error = exc
+                finished = expected is not None and len(policies) >= expected
+                if not policies or finished or attempt > PAGE_RETRIES:
+                    break
+                code = getattr(getattr(exc, "response", None), "status_code", None)
+                wait = RETRY_WAIT if delay else 0               # delay=0(테스트)이면 기다리지 않음
+                print(f"{page}페이지 요청 실패 ({code or exc.__class__.__name__}) · "
+                      f"{wait}초 뒤 다시 시도 ({attempt}/{PAGE_RETRIES})")
+                time.sleep(wait)
+        if error is not None:
             if not policies:
-                raise            # 첫 페이지부터 실패하면 키·주소 문제이므로 그대로 오류 표시
+                raise error      # 첫 페이지부터 실패하면 키·주소 문제이므로 그대로 오류 표시
             status = getattr(getattr(error, "response", None), "status_code", None)
             # 마지막 페이지를 넘으면 API 가 400 을 돌려준다. 단, 전체 건수에 못 미쳤으면 중간에 끊긴 것.
             complete = status == 400 and (expected is None or len(policies) >= expected)
@@ -165,9 +181,26 @@ def first_text(raw, *keys):
     return ""
 
 
+def unescape_all(value):
+    """온통청년 원문에 섞인 HTML 기호(&quot; &amp; &lt; 등)를 원래 글자로. 두 번 감싼 경우도 처리."""
+    if isinstance(value, str):
+        return html.unescape(html.unescape(value))
+    if isinstance(value, dict):
+        return {key: unescape_all(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [unescape_all(item) for item in value]
+    return value
+
+
 def to_common(policy):
+    policy = unescape_all(policy)
     raw = policy.get("raw_data") or {}
     period_text = policy.get("application_period_text") or ""
+
+    # 연령: Y(제한 없음)이면 숫자가 있어도 비움, N 이면 숫자 사용 (0 은 값 없음으로 봄)
+    unlimited = youth_codes.age_unlimited(raw)
+    age_min = None if unlimited else youth_codes.to_int(policy.get("min_age"))
+    age_max = None if unlimited else youth_codes.to_int(policy.get("max_age"))
     apply_start, apply_end = parse_period(period_text)
 
     raw_text = "\n".join(
@@ -188,12 +221,13 @@ def to_common(policy):
         "policy_id": policy["policy_id"],
         "title": policy.get("policy_name"),
         "source": "온통청년",
-        "source_url": policy.get("source_url"),
+        # 참고 사이트 주소가 없으면 온통청년 정책 상세 페이지를 원문으로
+        "source_url": policy.get("source_url") or DETAIL_URL.format(policy["policy_id"]),
         "category": [policy["category"]] if policy.get("category") else [],
         "keywords": split_list(raw.get("plcyKywdNm")),
         "region": policy_regions(policy),
-        "age_min": policy.get("min_age"),
-        "age_max": policy.get("max_age"),
+        "age_min": age_min,
+        "age_max": age_max,
         # 조건 코드 → 온통청년 화면 이름 (youth_codes.py, 표에 없는 코드는 비움)
         "marital": youth_codes.decode_one(raw, "marital"),
         "employment": youth_codes.decode_list(raw, "employment"),
@@ -212,10 +246,8 @@ def to_common(policy):
             "문의처": first_text(raw, "sprvsnInstCdNm", "operInstCdNm"),
         },
         "raw_text": raw_text,
-        # 연령 제한 없음(N)이면 나이가 비어 있는 게 정상 → 누락으로 기록하지 않음
-        "missing_fields": [] if youth_codes.age_unlimited(raw) else
-                          [field for field, key in (("age_min", "min_age"), ("age_max", "max_age"))
-                           if policy.get(key) is None],
+        # 연령 제한 없음(Y)이면 나이가 비어 있는 게 정상, 제한 있음(N)인데 숫자가 0~0 이면 공고 확인 필요
+        "missing_fields": [] if unlimited or age_min or age_max else ["age_min", "age_max"],
         "summary": None,
         "collected_at": schema.today_kst(),
     }

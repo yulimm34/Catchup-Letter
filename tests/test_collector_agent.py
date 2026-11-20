@@ -269,7 +269,7 @@ class YouthCodesTest(unittest.TestCase):
 
     RAW = {"mrgSttsCd": "0055003", "jobCd": "0013003,0013007", "schoolCd": "0049010",
            "plcyMajorCd": "0011005", "sbizCd": "0014001,9999999", "earnCndSeCd": "0043002",
-           "earnMinAmt": "0", "earnMaxAmt": "5000", "sprtTrgtAgeLmtYn": "N"}
+           "earnMinAmt": "0", "earnMaxAmt": "5000", "sprtTrgtAgeLmtYn": "Y"}
 
     def test_decode(self):
         self.assertEqual(youth_codes.decode_one(self.RAW, "marital"), "무관")
@@ -363,11 +363,11 @@ class DbBackendTest(unittest.TestCase):
 
     def setUp(self):
         os.environ["STORE_BACKEND"] = "supabase"
-        policy_store._client = FakeSupabase()
+        policy_store._agent_client = FakeSupabase()
 
     def tearDown(self):
         os.environ["STORE_BACKEND"] = "file"        # 다음 테스트도 파일로
-        policy_store._client = None
+        policy_store._agent_client = None
 
     def store(self, stamp, ids):
         return {"updated_at": stamp, "base_date": stamp[:10], "mode": "전체 교체", "sources": {"온통청년": {"count": len(ids)}},

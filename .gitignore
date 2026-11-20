@@ -3,6 +3,10 @@
 venv/
 env/
 
+# Streamlit 비밀정보
+.streamlit/secrets.toml
+streamlit/secrets.toml
+
 # API 키 및 환경변수
 .env
 .env.*
@@ -49,3 +53,6 @@ data/mail_sent_log.json
 test_results/mail/data/
 out/
 data/
+
+
+.venv312/

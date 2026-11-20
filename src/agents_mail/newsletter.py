@@ -46,11 +46,7 @@ def site_url():
 def _data_uri(file):
     return "data:image/png;base64," + base64.b64encode((ASSET_DIR / file).read_bytes()).decode()
 
-
-# ---------------------------------------------------------------
 # 1. 소식지 이미지용 HTML (디자인 시안과 같은 구성)
-# ---------------------------------------------------------------
-
 def _chip(text, filled=False):
     if filled:
         return (f'<span style="display:inline-block;font-size:11px;font-weight:700;color:#fff;background:{RED};'
@@ -148,11 +144,7 @@ def render_png(letter, path):
         browser.close()
     return Path(path)
 
-
-# ---------------------------------------------------------------
 # 2. 메일 HTML: [소식지 이미지] + [홈페이지 버튼] + 안내 문구
-# ---------------------------------------------------------------
-
 def email_html(letter, image_src, cat_src):
     url = escape(site_url())
     return f"""<!doctype html>
