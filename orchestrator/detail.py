@@ -8,14 +8,15 @@ from typing import Any
 
 from src.agents_gayeong import summary_agent
 
-from .common import FAILED, Progress, envelope, failure_text
+from .common import FAILED, Progress, envelope, failure_text, safe_call
 
 
 def get_detail_summary(policy_id: str, client: Any = None, force: bool = False,
                        on_progress=None) -> dict:
     p = Progress(sink=on_progress)
-    response = summary_agent.summarize_detail(
-        policy_id, client=client, on_progress=p.hook("summary"), force=force,
+    response = safe_call(
+        "summary", summary_agent.summarize_detail, progress=p,
+        policy_id=policy_id, client=client, on_progress=p.hook("summary"), force=force,
     )
     data = {**(response.get("data") or {}), "steps": p.steps}
     if response.get("status") == FAILED:

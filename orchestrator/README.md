@@ -31,8 +31,8 @@ python -m playwright install chromium   # 소식지 이미지 생성용 (몇 분
 | --- | --- |
 | `OPENAI_API_KEY` | 수집·요약·매칭 에이전트가 쓴다 |
 | `YOUTH_POLICY_API_KEY` | 온통청년 공공데이터 키 (이름은 `src/youth_api.py` 확인) |
-| `STORE_BACKEND` | `db` 면 Supabase, 없거나 `file` 이면 `data/` 아래 파일 |
-| `SUPABASE_URL`, `SUPABASE_KEY` | `STORE_BACKEND=db` 일 때 필요 |
+| `STORE_BACKEND` | `supabase` 면 Supabase, 없거나 `file` 이면 `data/` 아래 파일 |
+| `SUPABASE_URL`, `SUPABASE_KEY` | `STORE_BACKEND=supabase` 일 때 필요 |
 | `MAIL_ADDRESS`, `MAIL_APP_PASSWORD` | 실제 발송할 때만 필요 |
 
 확인:
@@ -62,7 +62,7 @@ python -X utf8 -m src.agents_gayeong.youth_source
 python -m orchestrator.schedule --once --use-cache --limit 5
 ```
 
-`STORE_BACKEND=db` 면 팀 Supabase 에 저장된다. **`refresh()` 는 전체 교체 방식**이라
+`STORE_BACKEND=supabase` 면 팀 Supabase 에 저장된다. **`refresh()` 는 전체 교체 방식**이라
 기존 데이터를 덮어쓰므로, 공용 DB 에 돌리기 전에 팀에 알린다.
 
 ### 5. 확인
@@ -144,7 +144,7 @@ python -m orchestrator.schedule --once --use-cache --limit 5
 | --- | --- |
 | `No module named 'orchestrator.graphs'` | `orchestrator/__init__.py`, `orchestrator/graphs/__init__.py` (빈 파일) 가 있는지 확인 |
 | `No module named 'dotenv'` / `langgraph` | 가상환경이 꺼져 있거나 `pip install -r requirements.txt` 전 |
-| `backend()` 가 계속 `file` | `.env` 에 `STORE_BACKEND=db` 추가. 마지막 줄 줄바꿈 확인 |
+| `backend()` 가 계속 `file` | `.env` 에 `STORE_BACKEND=supabase` 추가. 마지막 줄 줄바꿈 확인 |
 | `온통청년 캐시가 없습니다` | 위 3번 캐시 만들기 |
 | 소식지 초안이 `failed` | playwright 브라우저 미설치. `python -m playwright install chromium` 또는 `render=False` |
 | 진행 문구가 두 번 찍힘 | `refresh()` 자체 print + 오케스트레이터 기록. 화면에는 `on_progress` 만 쓰면 된다 |
