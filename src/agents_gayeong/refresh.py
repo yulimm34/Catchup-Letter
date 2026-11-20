@@ -23,6 +23,7 @@
   python -X utf8 -m src.agents_gayeong.refresh --use-cache  # 온통청년은 기존 캐시 사용 (빠른 확인용)
 """
 
+import json
 import os
 import re
 import sys
@@ -80,6 +81,16 @@ def is_current(policy, raw_item=None):
     if years and max(years) < int(POLICY_FROM_DATE[:4]):
         return False
     return True
+
+# 요약 유지: 요약에 쓰이는 내용이 어제와 같으면 어제 요약을 그대로 쓴다 (AI 를 다시 부르지 않음)
+SUMMARY_FIELDS = ["title", "raw_text", "details", "age_min", "age_max", "marital",
+                  "region", "income", "employment"]
+
+
+def summary_key(policy):
+    """요약에 영향을 주는 칸만 모아 비교용 문자열로 (신청기간·수집일처럼 매일 바뀌는 칸은 제외)."""
+    return json.dumps({field: policy.get(field) for field in SUMMARY_FIELDS},
+                      ensure_ascii=False, sort_keys=True, default=str)
 
 def trim_region(policy):
     """서울·경기와 다른 시·도를 함께 대상으로 하는 정책은 지역 목록에서 서울·경기만 남긴다.
@@ -178,10 +189,16 @@ def refresh(client=None, on_progress=None, fetch_youth=True):
     report("local_done", f"{LOCAL} {fresh}건 새로 정리" + (f" (실패 {len(kept_ids)}건은 전날 유지)" if kept_ids else ""))
 
     # 3. 전체 교체 저장 ---------------------------------------------------------
-    unique = {}
+    unique, kept_summaries = {}, 0
+    yesterday_by_id = {p["policy_id"]: p for p in yesterday.get("policies", [])}
     for policy in today:
         if sources.get(policy.get("source"), {}).get("replaced"):
-            policy["summary"] = None                          # 새로 가져온 정책은 요약도 새로
+            old = yesterday_by_id.get(policy["policy_id"])
+            if old and old.get("summary") and summary_key(old) == summary_key(policy):
+                policy["summary"] = old["summary"]            # 내용이 같으면 어제 요약 유지
+                kept_summaries += 1
+            else:
+                policy["summary"] = None                      # 새 정책이거나 내용이 바뀌면 요약도 새로
         unique[policy["policy_id"]] = policy                  # policy_id 기준 중복 제거
     policies = sorted(unique.values(), key=lambda p: (p["source"], p["policy_id"]))
     store = {"updated_at": now, "base_date": schema.base_date(), "mode": "전체 교체",
@@ -192,7 +209,7 @@ def refresh(client=None, on_progress=None, fetch_youth=True):
 
     replaced = [name for name, info in sources.items() if info["replaced"]]
     kept = [name for name, info in sources.items() if not info["replaced"]]
-    report("done", f"저장 완료: 전체 {len(policies)}건으로 교체"
+    report("done", f"저장 완료: 전체 {len(policies)}건으로 교체 · 내용이 같아 요약 유지 {kept_summaries}건"
                    + (f" · 전날 유지 출처: {', '.join(kept)}" if kept else ""))
 
     failed_all = not policies

@@ -326,7 +326,8 @@ def make_one_liner(policy, client):
     return text, evidence, READY
 
 
-def summarize_one_liners(policy_ids=None, client=None, on_progress=None, limit=None, concurrency=CONCURRENCY):
+def summarize_one_liners(policy_ids=None, client=None, on_progress=None, limit=None, concurrency=CONCURRENCY,
+                         only_missing=True):
     """전체(또는 지정한) 정책의 한 줄 요약을 만들어 저장한다. 오케스트레이터가 refresh() 다음에 호출.
     limit: 시험용으로 앞 N건만.
     반환 data: {"done", "fallback", "failed", "total"}
@@ -342,6 +343,8 @@ def summarize_one_liners(policy_ids=None, client=None, on_progress=None, limit=N
                     pass
 
     policies = policy_store.load_policies()
+    if only_missing:                                          # 이미 한 줄 요약이 있는 정책은 건너뜀 (비용·시간 절약)
+        policies = [p for p in policies if not (p.get("summary") or {}).get("한줄요약")]
     if policy_ids is not None:
         wanted = set(policy_ids)
         policies = [p for p in policies if p["policy_id"] in wanted]

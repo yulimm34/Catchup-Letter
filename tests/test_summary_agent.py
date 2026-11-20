@@ -96,7 +96,7 @@ class SummaryAgentTest(unittest.TestCase):
         self.assertEqual(result["data"]["done"], 1)
         self.assertIn("10만원", policy_store.get_policy("EP-4645")["summary"]["한줄요약"])
 
-        sa.summarize_one_liners(client=FakeLLM(sequence(wrong, wrong)))  # 끝까지 틀림
+        sa.summarize_one_liners(client=FakeLLM(sequence(wrong, wrong)), only_missing=False)  # 끝까지 틀림 (다시 만들기)
         summary = policy_store.get_policy("EP-4645")["summary"]
         self.assertEqual(summary["one_liner_status"], "fallback")
         self.assertTrue(summary["한줄요약"].startswith("당해연도에 응시한"))   # 원문 일부로 대신

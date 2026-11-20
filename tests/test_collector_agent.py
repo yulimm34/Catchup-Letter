@@ -244,8 +244,12 @@ class RefreshAndStoreTest(unittest.TestCase):
 
         result = self.run_refresh(self.items)                            # 내용이 같아도 새로 교체
         self.assertEqual(result["data"]["replaced_sources"], ["온통청년", "은평구청"])
-        self.assertEqual(result["data"]["needs_summary"], 2)             # 요약도 새로 (비교하지 않음)
-        self.assertIsNone(policy_store.get_policy("Y1")["summary"])
+        self.assertEqual(result["data"]["needs_summary"], 0)             # 내용이 같으면 요약은 유지
+        self.assertEqual(policy_store.get_policy("Y1")["summary"], {"대상": "청년"})
+
+        self.items[0]["support_content"] = "내용이 바뀜"                  # 내용이 바뀌면 요약도 새로
+        self.run_refresh(self.items)
+        self.assertIsNone(policy_store.get_policy(self.items[0]["policy_id"])["summary"])
 
     def test_policies_missing_today_are_deleted(self):
         self.run_refresh(self.items)
