@@ -13,7 +13,7 @@ from langgraph.graph import StateGraph, START, END
 from src.agents_gayeong import refresh as refresh_mod
 from src.agents_gayeong import summary_agent
 
-from ..common import SUCCESS, FAILED, Progress, envelope, failure_text
+from ..common import SUCCESS, FAILED, Progress, envelope, failure_text, safe_call
 
 MAX_RETRY = 1  # refresh 실패 시 재시도 횟수
 
@@ -35,7 +35,8 @@ def _progress(state: CollectState) -> Progress:
 
 def refresh_node(state: CollectState) -> dict:
     p = _progress(state)
-    response = refresh_mod.refresh(
+    response = safe_call(
+        "collector", refresh_mod.refresh, progress=p,
         client=state.get("client"),
         on_progress=p.hook("collector"),
         fetch_youth=state.get("fetch_youth", True),
@@ -56,7 +57,8 @@ def summarize_node(state: CollectState) -> dict:
     if not needed:
         p.note("orchestrator", "skip", "새로 요약할 정책이 없습니다.")
         return {"summary_response": envelope("summary", SUCCESS, {"done": 0}, "요약할 정책 없음")}
-    response = summary_agent.summarize_one_liners(
+    response = safe_call(
+        "summary", summary_agent.summarize_one_liners, progress=p,
         client=state.get("client"),
         on_progress=p.hook("summary"),
         limit=state.get("summary_limit"),
@@ -70,11 +72,11 @@ def finish_node(state: CollectState) -> dict:
     summarized = state.get("summary_response") or {}
 
     if refreshed.get("status") == FAILED:
-        p.note("orchestrator", "failed", "오늘 수집에 실패했습니다. 검색은 전날 저장분으로 동작합니다.")
+        p.note("orchestrator", "failed", "수집에 실패했습니다. 검색은 기존 저장분으로 동작합니다.")
         return {"final": envelope(
             "orchestrator", FAILED,
             {"refresh": refreshed.get("data"), "summary": None, "steps": p.steps},
-            failure_text("수집", refreshed) + " · 전날 저장분을 그대로 사용합니다.",
+            failure_text("수집", refreshed) + " · 검색은 기존 저장분으로 동작합니다.",
             refreshed.get("searched_sources"),
         )}
 
@@ -92,9 +94,14 @@ def finish_node(state: CollectState) -> dict:
     )}
 
 
+NO_RETRY_HINTS = ("권한", "키가 잘못", "키 오류", "_KEY")  # 설정 문제는 다시 해도 같다
+
+
 def route_after_refresh(state: CollectState) -> str:
     response = state.get("refresh_response") or {}
-    if response.get("status") == FAILED and state.get("retry_count", 0) < MAX_RETRY:
+    reason = (response.get("message") or "")
+    retryable = not any(hint in reason for hint in NO_RETRY_HINTS)
+    if response.get("status") == FAILED and retryable and state.get("retry_count", 0) < MAX_RETRY:
         return "retry"
     if response.get("status") == FAILED:
         return "finish"

@@ -77,3 +77,37 @@ def failure_text(step: str, response: dict) -> str:
     else:
         reason = message or detail or "알 수 없는 오류"
     return f"{step} 단계에서 문제가 생겼습니다: {reason}"
+
+
+def explain_error(error: Exception) -> str:
+    """예외를 사용자가 이해할 수 있는 한 문장으로 바꾼다. 흔한 원인은 해결 방법까지 붙인다."""
+    text = str(error)
+    if "permission denied" in text or "42501" in text:
+        return ("Supabase 쓰기 권한이 없습니다. .env 의 SUPABASE_SECRET_KEY 에 "
+                "공개용(anon) 키가 아니라 비밀(secret/service_role) 키를 넣어야 합니다.")
+    if "Invalid API key" in text or "JWT" in text:
+        return "Supabase 키가 잘못됐습니다. .env 의 SUPABASE_URL 과 키를 확인하세요."
+    if "캐시가 없습니다" in text:
+        return text
+    if "500 Server Error" in text and "youthcenter" in text:
+        return "온통청년 API 가 500 오류를 냈습니다. .env 의 YOUTH_POLICY_API_KEY 를 확인하세요."
+    if "OPENAI" in text.upper() and ("key" in text.lower() or "auth" in text.lower()):
+        return "OpenAI 키 오류입니다. .env 의 OPENAI_API_KEY 를 확인하세요."
+    first_line = text.splitlines()[0] if text else ""
+    return f"{type(error).__name__}: {first_line[:200]}"
+
+
+def safe_call(agent: str, fn: Callable, progress: Optional["Progress"] = None, **kwargs) -> dict:
+    """에이전트를 부르되, 예외가 나도 그래프가 멈추지 않게 failed 응답으로 바꾼다.
+
+    에이전트가 status 를 돌려주지 않고 예외를 던지는 경우가 있다(DB 권한, 네트워크 등).
+    그대로 두면 그래프 전체가 멈추고 사용자는 이유를 모른다.
+    """
+    try:
+        return fn(**kwargs)
+    except Exception as error:
+        reason = explain_error(error)
+        if progress:
+            progress.note("orchestrator", "error", f"{agent} 에이전트에서 오류: {reason}")
+        return envelope(agent, FAILED, {"reason": reason, "error_type": type(error).__name__},
+                        reason)
