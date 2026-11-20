@@ -363,11 +363,11 @@ class DbBackendTest(unittest.TestCase):
 
     def setUp(self):
         os.environ["STORE_BACKEND"] = "supabase"
-        policy_store._client = FakeSupabase()
+        policy_store._agent_client = FakeSupabase()
 
     def tearDown(self):
         os.environ["STORE_BACKEND"] = "file"        # 다음 테스트도 파일로
-        policy_store._client = None
+        policy_store._agent_client = None
 
     def store(self, stamp, ids):
         return {"updated_at": stamp, "base_date": stamp[:10], "mode": "전체 교체", "sources": {"온통청년": {"count": len(ids)}},

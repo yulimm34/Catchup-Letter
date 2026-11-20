@@ -12,7 +12,7 @@ import pandas as pd
 import streamlit as st
 import streamlit.components.v1 as components
 
-from src.database import get_policies
+from src.database import get_policies as _load_policies_from_db
 from src.agent_search_bridge import run_ai_policy_search
 from src.user_preferences import (
     save_user_preferences,
@@ -46,6 +46,18 @@ st.set_page_config(
 )
 
 ROOT = Path(__file__).resolve().parents[1]
+
+@st.cache_data(ttl=60 * 60, show_spinner=False)
+def _policies_of_day(day):
+    return _load_policies_from_db()
+
+
+def get_policies():
+    """그날 정책 목록을 기억한다.
+    - 날짜가 바뀌면(00:00 수집 다음 날) 새로 불러옴
+    - 같은 날이라도 1시간마다 한 번은 새로 확인 (수집이 늦게 끝난 경우 대비)"""
+    return _policies_of_day(date.today().isoformat())
+
 CSS_PATH = ROOT / "css" / "style.css"
 
 if CSS_PATH.exists():
@@ -998,7 +1010,7 @@ button[data-testid="stBaseButton-primary"]::before {
     padding: 4px 12px;
 
     border-radius: 999px;
-    font-size: 11px;
+    font-size: 13px;
     font-weight: 800;
     line-height: 1.2;
     white-space: nowrap;
@@ -1042,10 +1054,10 @@ button[data-testid="stBaseButton-primary"]::before {
     width: 18px;
     height: 18px;
 }
-.compact-policy-title { color:#242424; font-weight:850; font-size:14px; line-height:1.45; margin:10px 0 9px; min-height:41px; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+.compact-policy-title { color:#242424; font-weight:850; font-size:16px; line-height:1.4; margin:10px 0 9px; min-height:45px; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
 .compact-policy-desc { color:#888; font-size:12px; line-height:1.55; min-height:55px; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; }
-.compact-policy-period { color:#292929; font-size:12px; font-weight:800; margin:12px 0 10px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-.compact-policy-period span { color:#515151; font-weight:500; }
+.compact-policy-period { color:#292929; font-size:14px; font-weight:800; margin:12px 0 10px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.compact-policy-period span { color:#515151; font-weight:500; font-size:14px; }
 
 /* AI 요약 / 원문 버튼: 청회색 디자인 */
 [class*="st-key-policy_compact_ai_"] button,
@@ -1068,7 +1080,7 @@ button[data-testid="stBaseButton-primary"]::before {
 [class*="st-key-policy_compact_source_"] a p {
     color: #536B85 !important;
     -webkit-text-fill-color: #536B85 !important;
-    font-size: 12px !important;
+    font-size: 13px !important;
     font-weight: 800 !important;
 }
 
@@ -3181,10 +3193,10 @@ def show_policy_card(policy, card_key):
 
                 with st.spinner("AI가 정책 내용을 요약하고 있어요..."):
                     result = summarize_detail(policy_id)
+                    
 
                 if result.get("status") == "success":
                     saved_summary = result["data"]["summary"] or {}
-                    load_policy_ai_summary.clear()
                 else:
                     st.warning("AI 요약을 생성하지 못했습니다.")
 
@@ -3370,6 +3382,9 @@ def agent_results_to_dataframe(agent_items, sort_option):
 
     return df.reset_index(drop=True)
 
+
+
+
 # 14-1. 메인 화면과 같은 배경 · 너비 · 상단바 위치
 st.html("""
 <style>
@@ -3412,6 +3427,88 @@ html body .stApp .block-container {
 /* 마지막 줄은 밑줄 없이 */
 [class*="st-key-policy_ai_panel_"] .ai-row:last-child {
     border-bottom: none;
+}
+
+/* 안내 메시지(초록 성공·노랑 경고) → 마이페이지 회청 계열 */
+.st-key-policy-main-area [data-testid="stAlertContainer"]:has([data-testid="stAlertContentSuccess"]),
+.st-key-policy-main-area [data-testid="stAlertContainer"]:has([data-testid="stAlertContentWarning"]) {
+    background: #DFE9F1 !important;
+    border-radius: 14px !important;
+}
+
+.st-key-policy-main-area [data-testid="stAlertContentSuccess"] p,
+.st-key-policy-main-area [data-testid="stAlertContentWarning"] p {
+    color: #536B85 !important;
+    -webkit-text-fill-color: #536B85 !important;
+    font-weight: 700 !important;
+}
+
+.st-key-policy-main-area [data-testid="stAlertContentSuccess"] svg,
+.st-key-policy-main-area [data-testid="stAlertContentWarning"] svg {
+    color: #536B85 !important;
+    fill: #536B85 !important;
+}
+
+/* 카드 한 줄 요약: 글자만 키우고 상자 높이는 그대로 */
+.compact-policy-desc {
+    font-size: 15px !important;
+    line-height: 1.3 !important;
+    height: 58px !important;
+    min-height: 58px !important;
+    -webkit-line-clamp: 3 !important;
+    color: #5E5553 !important;
+}
+
+/* ===== 검색창: 돋보기를 입력칸 안으로 ===== */
+
+/* 입력칸과 버튼 사이 간격 없애기 */
+[data-testid="stHorizontalBlock"]:has(.st-key-policy_search_box) {
+    gap: 0 !important;
+    align-items: center !important;
+}
+
+/* 버튼 칸을 입력칸 오른쪽 안쪽으로 겹치기 */
+[data-testid="stColumn"]:has(.st-key-policy_search_icon) {
+    flex: 0 0 48px !important;
+    width: 48px !important;
+    min-width: 48px !important;
+    margin-left: -52px !important;
+    position: relative !important;
+    z-index: 2 !important;
+}
+
+/* 입력칸: 바깥 테두리·그림자 없애고 한 겹만 */
+.st-key-policy_search_box [data-baseweb="input"],
+.st-key-policy_search_box [data-baseweb="base-input"],
+.st-key-policy_search_box [data-testid="stTextInputRootElement"] {
+    border: none !important;
+    box-shadow: none !important;
+    background: transparent !important;
+}
+
+.st-key-policy_search_box [data-testid="stTextInput"] input {
+    padding-right: 52px !important;
+    box-shadow: none !important;
+}
+
+/* 돋보기 버튼: 배경 없이 아이콘만 */
+.st-key-policy_search_icon button {
+    width: 40px !important;
+    min-height: 36px !important;
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+}
+
+.st-key-policy_search_icon button p {
+    color: #F4403D !important;
+    -webkit-text-fill-color: #F4403D !important;
+    font-size: 20px !important;
+}
+
+.st-key-policy_search_icon button:hover {
+    background: #FDECEB !important;
+    border-radius: 999px !important;
 }
 
 </style>
@@ -4027,5 +4124,4 @@ with st.container(key="policy-main-area"):
         "정책별 최종 신청 자격과 모집 일정은 "
         "공식 공고를 확인해 주세요."
     )
-
 
