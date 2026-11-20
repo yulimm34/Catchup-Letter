@@ -16,7 +16,7 @@ from langgraph.graph import StateGraph, START, END
 from src.agents_gayeong import collector_agent
 from src.agents_matching import matching_agent
 
-from ..common import SUCCESS, INSUFFICIENT, NEED_INPUT, FAILED, Progress, envelope, failure_text
+from ..common import SUCCESS, INSUFFICIENT, NEED_INPUT, FAILED, Progress, envelope, failure_text, safe_call
 
 MAX_RETRY = 1  # 수집 재탐색 횟수 (회의 안건: 1회 또는 2회)
 
@@ -50,7 +50,8 @@ def _profile(conditions: dict) -> dict:
 
 def collect_node(state: SearchState) -> dict:
     p = _progress(state)
-    response = collector_agent.collect(
+    response = safe_call(
+        "collector", collector_agent.collect, progress=p,
         keyword=state.get("keyword") or "",
         profile=_profile(state.get("conditions") or {}),
         client=state.get("client"),
@@ -64,9 +65,10 @@ def match_node(state: SearchState) -> dict:
     collected = state.get("collect_response") or {}
     p.note("orchestrator", "matching",
            f"가져온 정책 {len(((collected.get('data') or {}).get('policies')) or [])}건을 내 조건과 맞춰 보는 중입니다.")
-    response = matching_agent.match_collector_result(
-        state.get("conditions") or {},
-        collected,
+    response = safe_call(
+        "matching", matching_agent.match_collector_result, progress=p,
+        conditions=state.get("conditions") or {},
+        collector_response=collected,
         mode=state.get("mode", "fast"),
         base_date=state.get("base_date"),
         client=state.get("client"),
