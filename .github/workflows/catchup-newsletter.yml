@@ -8,6 +8,15 @@ on:
         required: true
         default: '2026-12-01T08:00'
         type: string
+      test_user_id:
+        description: '실제 테스트 발송 대상 회원 UUID (읽기 전용 테스트는 비워두기)'
+        required: false
+        type: string
+      confirm_test_send:
+        description: '체크 시 지정한 회원 1명에게 실제 이메일 발송 (API 비용 및 DB 기록 발생)'
+        required: false
+        default: false
+        type: boolean
   schedule:
     - cron: '0 8,17 1,15 * *'
       timezone: 'Asia/Seoul'
@@ -22,7 +31,7 @@ concurrency:
 jobs:
   dry-run:
     name: DB / Mail Agent read-only check
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' && inputs.confirm_test_send != true
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -47,6 +56,58 @@ jobs:
           CHECK_AT: ${{ inputs.check_at }}
         run: |
           python -m scripts.newsletter_scheduler --check-agent --at "$CHECK_AT"
+
+  single-user-test-send:
+    name: Send one real test newsletter (manual only)
+    if: github.event_name == 'workflow_dispatch' && inputs.confirm_test_send == true
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Validate target UUID and confirmation
+        env:
+          TEST_USER_ID: ${{ inputs.test_user_id }}
+        shell: bash
+        run: |
+          python - <<'PY'
+          import os
+          import uuid
+          target = os.environ.get('TEST_USER_ID', '').strip()
+          try:
+              if not target:
+                  raise ValueError('empty member UUID')
+              uuid.UUID(target)
+          except (ValueError, AttributeError):
+              raise SystemExit('테스트 대상 회원 UUID가 올바르지 않아 발송하지 않았습니다.')
+          print('단일 회원 UUID 형식 확인 완료 (메일 발송은 다음 단계에서만 수행)')
+          PY
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: 'pip'
+          cache-dependency-path: requirements.txt
+      - name: Install project dependencies + Chromium
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+          python -m pip install supabase python-dotenv openai playwright
+          python -m playwright install --with-deps chromium
+      - name: Send to selected member only using existing Mail Agent
+        env:
+          TEST_USER_ID: ${{ inputs.test_user_id }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          MAIL_ADDRESS: ${{ secrets.MAIL_ADDRESS }}
+          MAIL_APP_PASSWORD: ${{ secrets.MAIL_APP_PASSWORD }}
+          MAIL_SMTP_HOST: smtp.gmail.com
+          MAIL_SMTP_PORT: '465'
+          PYTHONUTF8: '1'
+        shell: bash
+        run: |
+          python -m scripts.newsletter_scheduler --test-user-id "$TEST_USER_ID" --confirm-test-send
 
   scheduled-send:
     name: Send only when explicitly enabled
