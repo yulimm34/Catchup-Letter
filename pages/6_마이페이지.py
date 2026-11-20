@@ -1,7 +1,9 @@
 import base64
 import calendar
+import json
+import re
 from datetime import date
-from html import escape
+from html import escape, unescape
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -53,24 +55,42 @@ PAGE_CSS = """
 /* 기본 화면 */
 
 .stApp {
-    background: #FBF7F5 !important;
+    background: #FFFFFF !important;
     color: #1F1A19 !important;
 }
 
 [data-testid="stSidebar"],
-[data-testid="stSidebarCollapsedControl"] {
+[data-testid="stSidebarCollapsedControl"],
+[data-testid="stExpandSidebarButton"],
+[data-testid="stHeader"],
+[data-testid="stDecoration"] {
     display: none !important;
 }
 
+/* 본문 너비: 메인페이지(app.py)와 동일하게 상단바를 가로로 꽉 채움 */
 .block-container {
-    max-width: 1200px !important;
-    padding-top: 80px !important;
+    max-width: 100% !important;
+    padding-left: 8vw !important;
+    padding-right: 8vw !important;
+    padding-top: 0px !important;
     padding-bottom: 56px !important;
 }
 
 .st-key-catchup_mypage {
     max-width: 1152px;
     margin: 0 auto;
+}
+
+/* 마이페이지의 모든 상자·버튼 그림자 제거 */
+.st-key-catchup_mypage [data-testid="stVerticalBlockBorderWrapper"],
+.st-key-catchup_mypage [data-testid="stVerticalBlock"],
+.st-key-catchup_mypage button,
+.st-key-catchup_mypage button:hover,
+.st-key-catchup_mypage button:focus,
+.st-key-catchup_mypage button:active,
+.st-key-catchup_mypage [data-baseweb="input"],
+.st-key-catchup_mypage [data-baseweb="select"] > div {
+    box-shadow: none !important;
 }
 
 
@@ -133,19 +153,19 @@ PAGE_CSS = """
 }
 
 [class*="st-key-mypage_tab_"] button[kind="primary"] {
-    background: #FFF1F1 !important;
-    border: 2px solid #DC1F26 !important;
-    box-shadow: 0 6px 18px rgba(220, 31, 38, .12) !important;
+    background: #FDECEB !important;
+    border: 2px solid #F4403D !important;
+    box-shadow: none !important;
 }
 
 [class*="st-key-mypage_tab_"] button[kind="primary"] p,
 [class*="st-key-mypage_tab_"] button[kind="primary"] [data-testid="stIconMaterial"] {
-    color: #DC1F26 !important;
-    -webkit-text-fill-color: #DC1F26 !important;
+    color: #F4403D !important;
+    -webkit-text-fill-color: #F4403D !important;
 }
 
 [class*="st-key-mypage_tab_"] button:hover {
-    border-color: #DC1F26 !important;
+    border-color: #F4403D !important;
 }
 
 
@@ -158,7 +178,7 @@ PAGE_CSS = """
     border: 1px solid #F0E4E1 !important;
     border-radius: 24px !important;
     padding: 28px !important;
-    box-shadow: 0 8px 28px rgba(220, 31, 38, .05);
+    box-shadow: none;
 }
 
 .st-key-mypage_calendar_box,
@@ -189,7 +209,7 @@ PAGE_CSS = """
 }
 
 .cu-count {
-    color: #DC1F26;
+    color: #F4403D;
     font-size: 18px;
     font-weight: 700;
 }
@@ -269,7 +289,7 @@ PAGE_CSS = """
 
 /* 키보드로 선택할 때 카드에 테두리 표시 */
 [class*="st-key-mypage_saved_item_"]:has([class*="st-key-mypage_pick_"] button:focus-visible) {
-    outline: 3px solid #DC1F26;
+    outline: 3px solid #F4403D;
     outline-offset: 2px;
 }
 
@@ -294,11 +314,11 @@ PAGE_CSS = """
 
 [class*="st-key-mypage_actions_"] button:hover,
 [class*="st-key-mypage_actions_"] a:hover {
-    background: #FFE8E8 !important;
+    background: #FDECEB !important;
 }
 
 [class*="st-key-mypage_remove_"] [data-testid="stIconMaterial"] {
-    color: #DC1F26 !important;
+    color: #F4403D !important;
     font-size: 24px !important;
     font-variation-settings: 'FILL' 1;
 }
@@ -320,7 +340,7 @@ PAGE_CSS = """
     width: 64px;
     height: 64px;
     border-radius: 16px;
-    background: #FFE8E8;
+    background: #FDECEB;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -338,8 +358,8 @@ PAGE_CSS = """
     align-self: flex-start;
     padding: 3px 10px;
     border-radius: 999px;
-    background: #FFE8E8;
-    color: #C0181F;
+    background: #FDECEB;
+    color: #F4403D;
     font-size: 12px;
     font-weight: 700;
 }
@@ -376,13 +396,17 @@ PAGE_CSS = """
 }
 
 .cu-period-range {
-    color: #C0181F;
+    color: #F4403D;
     font-size: 16px;
     font-weight: 700;
 }
 
+.cu-period-range.ended {
+    color: #9A9A9A;
+}
+
 .cu-period-always {
-    color: #1F1A19;
+    color: #F4403D;
     font-size: 16px;
     font-weight: 700;
 }
@@ -394,8 +418,22 @@ PAGE_CSS = """
     gap: 4px;
     padding: 4px 10px;
     border-radius: 999px;
-    background: #FFF3D6;
-    color: #8A5200;
+    background: #EEF3F7;
+    color: #536B85;
+    font-size: 13px;
+    font-weight: 700;
+}
+
+/* 마감된 정책 표시: 확인 필요와 같은 모양, 회색 */
+.cu-period-closed {
+    align-self: flex-start;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: #F1F1F1;
+    color: #9A9A9A;
     font-size: 13px;
     font-weight: 700;
 }
@@ -423,7 +461,7 @@ PAGE_CSS = """
 }
 
 [class*="st-key-mypage_month_"] button:hover {
-    background: #FFE8E8 !important;
+    background: #FDECEB !important;
 }
 
 [class*="st-key-mypage_month_"] [data-testid="stIconMaterial"] {
@@ -452,7 +490,7 @@ PAGE_CSS = """
     text-align: center;
 }
 
-.cu-cal-week .sun { color: #DC1F26; }
+.cu-cal-week .sun { color: #F4403D; }
 .cu-cal-week .sat { color: #2F5BD3; }
 
 .cu-cal-grid {
@@ -468,7 +506,7 @@ PAGE_CSS = """
 }
 
 .cu-day.in-band {
-    background: #FFE2E2;
+    background: #FDECEB;
 }
 
 .cu-day.band-left {
@@ -493,7 +531,7 @@ PAGE_CSS = """
     font-weight: 600;
 }
 
-.cu-day.sun .cu-num { color: #DC1F26; }
+.cu-day.sun .cu-num { color: #F4403D; }
 .cu-day.sat .cu-num { color: #2F5BD3; }
 
 .cu-day.muted .cu-num {
@@ -506,7 +544,7 @@ PAGE_CSS = """
 }
 
 .cu-day.edge .cu-num {
-    background: #DC1F26;
+    background: #F4403D;
     color: #FFFFFF;
     box-shadow: none;
 }
@@ -519,8 +557,8 @@ PAGE_CSS = """
     border-radius: 50%;
 }
 
-.cu-dot.start { background: #6D3FD8; }
-.cu-dot.end { background: #DC1F26; }
+.cu-dot.start { background: #536B85; }
+.cu-dot.end { background: #F4403D; }
 
 .cu-cal-caption {
     margin-top: 14px;
@@ -534,16 +572,6 @@ PAGE_CSS = """
 
 .cu-cal-caption.note {
     color: #5E5553;
-}
-
-.cu-cal-caption .swatch {
-    display: inline-block;
-    width: 22px;
-    height: 10px;
-    margin-right: 8px;
-    border-radius: 5px;
-    background: #FFD3D3;
-    vertical-align: middle;
 }
 
 .cu-legend {
@@ -577,8 +605,8 @@ PAGE_CSS = """
     border-radius: 16px;
 }
 
-.cu-event.start { background: #F5F0FF; }
-.cu-event.end { background: #FFF0F0; }
+.cu-event.start { background: #FFFFFF; border: 1px solid #536B85; }
+.cu-event.end { background: #FFFFFF; border: 1px solid #F4403D; }
 
 .cu-event-head {
     display: flex;
@@ -589,7 +617,7 @@ PAGE_CSS = """
 .cu-event-tag {
     padding: 3px 9px;
     border-radius: 999px;
-    background: #FFFFFF;
+    background: #FDECEB;
     font-size: 12px;
     font-weight: 700;
 }
@@ -600,10 +628,11 @@ PAGE_CSS = """
 }
 
 .cu-event.start .cu-event-tag,
-.cu-event.start .cu-dday { color: #5A2FC2; }
+.cu-event.start .cu-dday { color: #536B85; }
+.cu-event.start .cu-event-tag { background: #EEF3F7; }
 
 .cu-event.end .cu-event-tag,
-.cu-event.end .cu-dday { color: #C0181F; }
+.cu-event.end .cu-dday { color: #F4403D; }
 
 .cu-event-title {
     color: #1F1A19;
@@ -636,12 +665,491 @@ PAGE_CSS = """
 }
 
 
+/* ===== 레퍼런스 스타일 (탭·설정 페이지 공통) ===== */
+
+/* 탭 아이콘: 536B85 (선택 여부와 관계없이) */
+[class*="st-key-mypage_tab_"] button [data-testid="stIconMaterial"] {
+    color: #536B85 !important;
+    -webkit-text-fill-color: #536B85 !important;
+}
+
+.st-key-catchup_mypage [class*="st-key-mypage_tab_"] button[kind="primary"] [data-testid="stIconMaterial"] {
+    color: #F4403D !important;
+    -webkit-text-fill-color: #F4403D !important;
+}
+
+/* 안내 상자(노란색·파란색) → FDECEB */
+.st-key-catchup_mypage [data-testid="stAlertContainer"]:has([data-testid="stAlertContentWarning"]),
+.st-key-catchup_mypage [data-testid="stAlertContainer"]:has([data-testid="stAlertContentInfo"]),
+.st-key-catchup_mypage [data-testid="stAlert"]:has([data-testid="stAlertContentWarning"]) [role="alert"],
+.st-key-catchup_mypage [data-testid="stAlert"]:has([data-testid="stAlertContentInfo"]) [role="alert"] {
+    background: #FDECEB !important;
+    border-radius: 14px !important;
+}
+
+.st-key-catchup_mypage [data-testid="stAlertContentWarning"] p,
+.st-key-catchup_mypage [data-testid="stAlertContentInfo"] p {
+    color: #1F1A19 !important;
+    -webkit-text-fill-color: #1F1A19 !important;
+}
+
+/* 설정 영역 바깥 패널: 연한 회청색, 안쪽 카드: 흰색 */
+.st-key-catchup_mypage .st-key-newsletter_settings_box,
+.st-key-catchup_mypage .st-key-mypref_panel_conditions {
+    background: #DFE9F1 !important;
+    border: 1px solid #DFE9F1 !important;
+    border-radius: 24px !important;
+    padding: 18px !important;
+}
+
+.st-key-catchup_mypage [class*="st-key-newsletter_card_"],
+.st-key-catchup_mypage .st-key-mypref_panel_basic,
+.st-key-catchup_mypage .st-key-mypref_panel_conditions [data-testid="stForm"] {
+    background: #FFFFFF !important;
+    border: 1px solid #E3E9EF !important;
+    border-radius: 18px !important;
+}
+
+.st-key-catchup_mypage .st-key-mypref_panel_conditions [data-testid="stForm"] {
+    padding: 22px !important;
+}
+
+/* 입력칸·선택창 */
+.st-key-catchup_mypage [data-baseweb="input"],
+.st-key-catchup_mypage [data-baseweb="select"] > div,
+.st-key-catchup_mypage [data-testid="stDateInput"] > div > div {
+    background: #FFFFFF !important;
+    border: 1px solid #D5DEE7 !important;
+    border-radius: 10px !important;
+}
+
+/* 여러 개 선택 태그(제한없음·전체 등): 나의 조건 설정 패널만 */
+.st-key-mypref_panel_conditions [data-testid="stMultiSelect"] span[data-baseweb="tag"],
+.st-key-mypref_panel_conditions [data-testid="stMultiSelect"] [data-baseweb="tag"],
+.st-key-mypref_panel_conditions [data-testid="stMultiSelect"] span:has(> span[title]) {
+    background: #FDECEB !important;
+    background-color: #FDECEB !important;
+    border: 1px solid #F4403D !important;
+    border-radius: 6px !important;
+}
+
+/* 태그 글자와 × 표시 */
+.st-key-mypref_panel_conditions [data-testid="stMultiSelect"] [data-baseweb="tag"] span,
+.st-key-mypref_panel_conditions [data-testid="stMultiSelect"] [data-baseweb="tag"] svg,
+.st-key-mypref_panel_conditions [data-testid="stMultiSelect"] span:has(> span[title]) span,
+.st-key-mypref_panel_conditions [data-testid="stMultiSelect"] span:has(> span[title]) svg {
+    color: #F4403D !important;
+    -webkit-text-fill-color: #F4403D !important;
+    fill: #F4403D !important;
+}
+
+/* 라디오 → 알약 모양 선택 칩 */
+.st-key-catchup_mypage [class*="st-key-newsletter_card_"] [role="radiogroup"] {
+    display: flex !important;
+    flex-wrap: wrap !important;
+    gap: 8px !important;
+}
+
+.st-key-catchup_mypage [class*="st-key-newsletter_card_"] [role="radiogroup"] label {
+    margin: 0 !important;
+    padding: 8px 16px !important;
+    background: #FFFFFF !important;
+    border: 1px solid #D5DEE7 !important;
+    border-radius: 999px !important;
+    cursor: pointer;
+}
+
+.st-key-catchup_mypage [class*="st-key-newsletter_card_"] [role="radiogroup"] label > div:first-child {
+    display: none !important;
+}
+
+.st-key-catchup_mypage [class*="st-key-newsletter_card_"] [role="radiogroup"] label:has(input:checked) {
+    background: #FDECEB !important;
+    border-color: #F4403D !important;
+}
+
+.st-key-catchup_mypage [class*="st-key-newsletter_card_"] [role="radiogroup"] label:has(input:checked) p {
+    color: #F4403D !important;
+    -webkit-text-fill-color: #F4403D !important;
+}
+
+.st-key-catchup_mypage [class*="st-key-newsletter_card_"] [role="radiogroup"] label:has(input:checked) p::before {
+    content: "✓ ";
+}
+
+/* 저장 버튼: 536B85 알약 모양 */
+.st-key-catchup_mypage .st-key-newsletter_save button,
+.st-key-catchup_mypage [class*="st-key-mypref_panel_"] [data-testid="stFormSubmitButton"] button {
+    background: #536B85 !important;
+    border: none !important;
+    border-radius: 999px !important;
+    min-height: 50px !important;
+}
+
+.st-key-catchup_mypage .st-key-newsletter_save button p,
+.st-key-catchup_mypage [class*="st-key-mypref_panel_"] [data-testid="stFormSubmitButton"] button p {
+    color: #FFFFFF !important;
+    -webkit-text-fill-color: #FFFFFF !important;
+    font-weight: 800 !important;
+}
+
+.st-key-catchup_mypage .st-key-newsletter_save button:hover,
+.st-key-catchup_mypage [class*="st-key-mypref_panel_"] [data-testid="stFormSubmitButton"] button:hover {
+    background: #455A71 !important;
+}
+
+/* 초기화·수정 버튼: 흰색 */
+.st-key-catchup_mypage .st-key-newsletter_reset button,
+.st-key-catchup_mypage [class*="st-key-mypref_password_edit_btn"] button,
+.st-key-catchup_mypage [class*="st-key-mypref_phone_edit_btn"] button {
+    background: #FFFFFF !important;
+    border: 1px solid #536B85 !important;
+    border-radius: 8px !important;
+}
+
+.st-key-catchup_mypage .st-key-newsletter_reset button p,
+.st-key-catchup_mypage [class*="st-key-mypref_password_edit_btn"] button p,
+.st-key-catchup_mypage [class*="st-key-mypref_phone_edit_btn"] button p {
+    color: #536B85 !important;
+    -webkit-text-fill-color: #536B85 !important;
+}
+
+.st-key-catchup_mypage .st-key-newsletter_reset button:hover,
+.st-key-catchup_mypage [class*="st-key-mypref_password_edit_btn"] button:hover,
+.st-key-catchup_mypage [class*="st-key-mypref_phone_edit_btn"] button:hover {
+    background: #EEF3F7 !important;
+    border-color: #536B85 !important;
+}
+
+
+/* 열린 탭은 빨간색, 나머지 탭은 536B85 테두리 */
+.st-key-catchup_mypage [class*="st-key-mypage_tab_"] button[kind="secondary"] {
+    border-color: #536B85 !important;
+}
+
+/* 기본정보 입력칸: 바깥 상자 하나에만 테두리 */
+.st-key-catchup_mypage .st-key-mypref_panel_basic [data-testid="stTextInputRootElement"] {
+    background: #F8F8F7 !important;
+    background-color: #F8F8F7 !important;
+    border: none !important;
+    border-radius: 8px !important;
+    box-shadow: none !important;
+    overflow: hidden !important;
+}
+
+/* 안쪽 요소는 테두리·배경 없이 (두 줄 방지) */
+.st-key-catchup_mypage .st-key-mypref_panel_basic [data-testid="stTextInputRootElement"] *,
+.st-key-catchup_mypage .st-key-mypref_panel_basic [data-testid="stTextInputRootElement"] input:disabled {
+    background: transparent !important;
+    background-color: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+    outline: none !important;
+}
+
+
+/* 비밀번호 수정 / 번호 수정 버튼: 선택창과 같은 아래 화살표 (오른쪽 끝) */
+.st-key-mypref_password_edit_btn button,
+.st-key-mypref_phone_edit_btn button {
+    position: relative !important;
+}
+
+.st-key-mypref_password_edit_btn button p::after,
+.st-key-mypref_phone_edit_btn button p::after {
+    content: "";
+    position: absolute;
+    right: 14px;
+    top: 50%;
+    width: 20px;
+    height: 20px;
+    margin-top: -10px;
+    background-color: #536B85;
+    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M16.59 8.59 12 13.17 7.41 8.59 6 10l6 6 6-6z'/%3E%3C/svg%3E") center / contain no-repeat;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M16.59 8.59 12 13.17 7.41 8.59 6 10l6 6 6-6z'/%3E%3C/svg%3E") center / contain no-repeat;
+    transition: transform .15s ease;
+}
+
+
+/* ===== 소식지 설정 탭 ===== */
+
+/* 주기·수신 시간 칩: 체크 표시 삭제 */
+.st-key-catchup_mypage [class*="st-key-newsletter_card_"] [role="radiogroup"] label:has(input:checked) p::before {
+    content: none !important;
+}
+
+/* 선택 안 된 칩 테두리 DFE9F1 */
+.st-key-catchup_mypage .st-key-newsletter_settings_box [role="radiogroup"] label {
+    border: 1px solid #DFE9F1 !important;
+    background: #FFFFFF !important;
+}
+
+/* 선택된 칩: 536B85 테두리 + DFE9F1 배경 */
+.st-key-catchup_mypage .st-key-newsletter_settings_box [role="radiogroup"] label:has(input:checked) {
+    border-color: #536B85 !important;
+    background: #DFE9F1 !important;
+}
+
+/* 소식지 유형 카드: 선택 안 됨 DFE9F1 테두리 */
+.st-key-catchup_mypage .st-key-newsletter_settings_box [class*="st-key-newsletter_layout_"] {
+    background: #FFFFFF !important;
+    border-color: #DFE9F1 !important;
+}
+
+.st-key-catchup_mypage .st-key-newsletter_settings_box [class*="st-key-newsletter_layout_"]:hover {
+    border-color: #536B85 !important;
+}
+
+/* 선택된 카드: 536B85 테두리 + DFE9F1 배경 */
+.st-key-catchup_mypage .st-key-newsletter_settings_box [class*="st-key-newsletter_layout_"]:has(.layout-check.on) {
+    background: #DFE9F1 !important;
+    border-color: #536B85 !important;
+}
+
+/* 초기화 버튼: 설정 저장과 같은 둥근 모서리 */
+.st-key-catchup_mypage .st-key-newsletter_settings_box .st-key-newsletter_reset button {
+    border-radius: 999px !important;
+}
+
+/* 하단 안내 문구: 글자 크기·색 통일 */
+.st-key-catchup_mypage .st-key-newsletter_settings_box .newsletter-detail,
+.st-key-catchup_mypage .st-key-newsletter_settings_box [data-testid="stCaptionContainer"] p {
+    font-size: 14px !important;
+}
+
+.st-key-catchup_mypage .st-key-newsletter_settings_box .newsletter-detail {
+    color: #ABA6A5 !important;
+}
+
+
+/* ===== 소식지 설정: 선택 동그라미 통일 (18px, 선택 시 F4403D) ===== */
+
+/* 공통 동그라미 (선택 안 됨) */
+.st-key-catchup_mypage .st-key-newsletter_settings_box [role="radiogroup"] label > div:first-of-type > div:first-child,
+.st-key-catchup_mypage .st-key-newsletter_settings_box [data-testid="stCheckbox"] label > div:not([data-testid="stWidgetLabel"]),
+.st-key-catchup_mypage .st-key-newsletter_settings_box .layout-check {
+    width: 18px !important;
+    height: 18px !important;
+    min-width: 18px !important;
+    border-radius: 50% !important;
+    border: 2px solid #C9D3DD !important;
+    background: #FFFFFF !important;
+    box-shadow: none !important;
+}
+
+/* 공통 동그라미 (선택됨): 빨간 원 + 가운데 흰 점 */
+.st-key-catchup_mypage .st-key-newsletter_settings_box [role="radiogroup"] label:has(input:checked) > div:first-of-type > div:first-child,
+.st-key-catchup_mypage .st-key-newsletter_settings_box [data-testid="stCheckbox"] label[data-selected="true"] > div:not([data-testid="stWidgetLabel"]),
+.st-key-catchup_mypage .st-key-newsletter_settings_box .layout-check.on {
+    border-color: #F4403D !important;
+    background: radial-gradient(circle, #FFFFFF 0 3px, #F4403D 3.5px) !important;
+}
+
+/* 기존 안쪽 점·체크 표시는 숨김 (위의 흰 점으로 대신) */
+.st-key-catchup_mypage .st-key-newsletter_settings_box [role="radiogroup"] label > div:first-of-type > div:first-child > *,
+.st-key-catchup_mypage .st-key-newsletter_settings_box [data-testid="stCheckbox"] label > div:not([data-testid="stWidgetLabel"]) > svg,
+.st-key-catchup_mypage .st-key-newsletter_settings_box .layout-check img {
+    display: none !important;
+}
+
+/* 주기·수신 시간: 선택된 칩의 글자는 검정 */
+.st-key-catchup_mypage .st-key-newsletter_settings_box [role="radiogroup"] label:has(input:checked) p,
+.st-key-catchup_mypage .st-key-newsletter_settings_box [role="radiogroup"] label:has(input:checked) [data-testid="stMarkdownContainer"] p {
+    color: #1F1A19 !important;
+    -webkit-text-fill-color: #1F1A19 !important;
+}
+
+
+/* ===== 내 정책함 탭 ===== */
+
+/* 내 정책함 본문: F4403D는 제목 아이콘·스크랩 아이콘·분야 아이콘만 */
+.st-key-catchup_mypage .st-key-mypage_scrap_box .cu-count {
+    color: #536B85 !important;
+}
+
+.st-key-catchup_mypage .st-key-mypage_scrap_box .cu-chip {
+    background: #DFE9F1 !important;
+    color: #536B85 !important;
+}
+
+.st-key-catchup_mypage .st-key-mypage_scrap_box .cu-period-range,
+.st-key-catchup_mypage .st-key-mypage_scrap_box .cu-period-always {
+    color: #1F1A19 !important;
+}
+
+.st-key-catchup_mypage .st-key-mypage_scrap_box [class*="st-key-mypage_saved_item_"]:hover {
+    border-color: #536B85 !important;
+}
+
+/* 정책 아이콘: 배경 없이 선형 아이콘만 (선택 전·후 모두) */
+.st-key-catchup_mypage .st-key-mypage_scrap_box .cu-tile {
+    background: transparent !important;
+}
+
+/* 스크랩 아이콘: 채워진 북마크 */
+.st-key-catchup_mypage [class*="st-key-mypage_remove_"] [data-testid="stIconMaterial"] {
+    color: transparent !important;
+    -webkit-text-fill-color: transparent !important;
+    background-color: #F4403D !important;
+    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M17 3H7c-1.1 0-2 .9-2 2v16l7-3 7 3V5c0-1.1-.9-2-2-2z'/%3E%3C/svg%3E") center / contain no-repeat;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M17 3H7c-1.1 0-2 .9-2 2v16l7-3 7 3V5c0-1.1-.9-2-2-2z'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+/* 신청 달력 겉 박스 테두리 */
+.st-key-catchup_mypage .st-key-mypage_calendar_box {
+    border-color: #536B85 !important;
+}
+
+/* 달력 양쪽 화살표: 배경 없이 화살표만 */
+.st-key-catchup_mypage [class*="st-key-mypage_month_"] button,
+.st-key-catchup_mypage [class*="st-key-mypage_month_"] button:hover {
+    background: transparent !important;
+}
+
+/* 신청 기간 띠: DFE9F1 */
+.st-key-catchup_mypage .cu-day.in-band {
+    background: #DFE9F1 !important;
+}
+
+/* 달력 아래 정책 안내 칸: 회색, 테두리 없음 */
+.st-key-catchup_mypage .cu-cal-caption {
+    background: #F8F8F7 !important;
+    border: none !important;
+    border-radius: 8px !important;
+}
+
+/* 다가오는 일정 박스: 회색, 테두리 없음 */
+.st-key-catchup_mypage .st-key-mypage_schedule_box .cu-event.start,
+.st-key-catchup_mypage .st-key-mypage_schedule_box .cu-event.end {
+    background: #F8F8F7 !important;
+    border: none !important;
+    border-radius: 18px !important;
+}
+
+
+/* 선택한 정책의 시작일: 536B85 / 마감일: F4403D */
+.st-key-catchup_mypage .cu-day.edge-start .cu-num {
+    background: #536B85 !important;
+    color: #FFFFFF !important;
+    box-shadow: none !important;
+}
+
+.st-key-catchup_mypage .cu-day.edge-end .cu-num {
+    background: #F4403D !important;
+    color: #FFFFFF !important;
+    box-shadow: none !important;
+}
+
+
+
+
+/* ===== 신청 달력: 연·월 선택판 ===== */
+
+/* 제목을 좌우 화살표 사이 정중앙으로 */
+.st-key-mypage_ym_title {
+    align-items: center !important;
+}
+
+.st-key-mypage_ym_title > div,
+.st-key-mypage_ym_title [data-testid="stPopover"] {
+    width: auto !important;
+    margin-left: auto !important;
+    margin-right: auto !important;
+}
+
+.st-key-mypage_ym_title button {
+    width: auto !important;
+    min-height: 44px !important;
+    background: transparent !important;
+    border: 0 !important;
+    box-shadow: none !important;
+}
+
+.st-key-mypage_ym_title button p {
+    color: #1F1A19 !important;
+    -webkit-text-fill-color: #1F1A19 !important;
+    font-size: 17px !important;
+    font-weight: 700 !important;
+}
+
+.st-key-mypage_ym_title button:hover p {
+    color: #F4403D !important;
+    -webkit-text-fill-color: #F4403D !important;
+}
+
+/* 월 버튼: DFE9F1 알약 모양 (선택창에는 적용 안 됨) */
+.st-key-mypage_ym_picker [data-testid="stButton"] button {
+    width: 100% !important;
+    min-height: 38px !important;
+    padding: 0 8px !important;
+    background: #FDECEB !important;
+    border: 1px solid transparent !important;
+    border-radius: 999px !important;
+    box-shadow: none !important;
+}
+
+.st-key-mypage_ym_picker [data-testid="stButton"] button[kind="secondary"]:hover {
+    border-color: #F4403D !important;
+}
+
+.st-key-mypage_ym_picker [data-testid="stButton"] button[kind="primary"] {
+    background: #F4403D !important;
+    border-color: #F4403D !important;
+}
+
+.st-key-mypage_ym_picker [data-testid="stButton"] button[kind="primary"] p {
+    color: #FFFFFF !important;
+    -webkit-text-fill-color: #FFFFFF !important;
+}
+
+.st-key-mypage_ym_picker [data-testid="stButton"] button[kind="secondary"]:hover {
+    border-color: #536B85 !important;
+}
+
+/* 오늘 날짜로 이동: 흰 바탕 + F4403D 테두리·글자 */
+.st-key-mypage_ym_picker .st-key-mypage_jump_today button {
+    margin-top: 4px;
+    background: #FFFFFF !important;
+    border: 1px solid #F4403D !important;
+}
+
+.st-key-mypage_ym_picker .st-key-mypage_jump_today button p {
+    color: #F4403D !important;
+    -webkit-text-fill-color: #F4403D !important;
+    font-weight: 700 !important;
+}
+
+.st-key-mypage_ym_picker .st-key-mypage_jump_today button[kind="secondary"]:hover {
+    background: #FDECEB !important;
+    border-color: #F4403D !important;
+}
+
+
+
+
+/* ===== 나의 조건 설정: 커서가 들어간 입력칸은 빨간 테두리 ===== */
+
+.st-key-mypref_panel_conditions [data-testid="stSelectbox"]:focus-within div,
+.st-key-mypref_panel_conditions [data-testid="stMultiSelect"]:focus-within div,
+.st-key-mypref_panel_conditions [data-testid="stDateInput"]:focus-within div,
+.st-key-mypref_panel_conditions [data-testid="stNumberInput"]:focus-within div,
+.st-key-mypref_panel_conditions [data-testid="stTextInput"]:focus-within div {
+    border-color: #F4403D !important;
+}
+
+.st-key-mypref_panel_conditions [data-testid="stSelectbox"]:focus-within [data-baseweb="select"] > div,
+.st-key-mypref_panel_conditions [data-testid="stMultiSelect"]:focus-within [data-baseweb="select"] > div,
+.st-key-mypref_panel_conditions [data-baseweb="input"]:focus-within {
+    box-shadow: none !important;
+    outline: none !important;
+}
+
+
 /* 반응형 */
 
 @media (max-width: 768px) {
 
     .block-container {
-        padding-top: 65px !important;
+        padding-top: 20px !important;
     }
 
     .mypage-header h1 {
@@ -696,7 +1204,7 @@ def _as_img(svg_markup, width, height, alt=""):
     )
 
 
-def _svg(paths, size=30, color="#DC1F26", width=1.8):
+def _svg(paths, size=30, color="#F4403D", width=1.8):
     svg = (
         f'<svg width="{size}" height="{size}" viewBox="0 0 24 24" '
         f'fill="none" stroke="{color}" stroke-width="{width}" '
@@ -752,49 +1260,78 @@ def category_icon(category):
 CAT_SVG = """
 <svg viewBox="0 0 220 152">
 <ellipse cx="110" cy="138" rx="62" ry="8" fill="#FFE3E3"></ellipse>
-<path d="M64 94 C60 72 62 54 70 42 L68 16 L93 33 C103 30 117 30 127 33 L152 16 L150 42 C158 54 160 72 156 94 C150 112 131 120 110 120 C89 120 70 112 64 94 Z" fill="#FFFFFF" stroke="#DC1F26" stroke-width="4" stroke-linejoin="round"></path>
-<circle cx="94" cy="72" r="5" fill="#DC1F26"></circle>
-<circle cx="126" cy="72" r="5" fill="#DC1F26"></circle>
-<path d="M103 82 q3.5 5 7 0 q3.5 5 7 0" fill="none" stroke="#DC1F26" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"></path>
-<path d="M152 100 C156 86 170 80 178 88 C185 96 178 108 166 112 C158 114 150 110 152 100 Z" fill="#FFFFFF" stroke="#DC1F26" stroke-width="4" stroke-linejoin="round"></path>
-<path d="M166 92 l4 -3 M172 98 l4 -1" stroke="#DC1F26" stroke-width="2" stroke-linecap="round"></path>
+<path d="M64 94 C60 72 62 54 70 42 L68 16 L93 33 C103 30 117 30 127 33 L152 16 L150 42 C158 54 160 72 156 94 C150 112 131 120 110 120 C89 120 70 112 64 94 Z" fill="#FFFFFF" stroke="#F4403D" stroke-width="4" stroke-linejoin="round"></path>
+<circle cx="94" cy="72" r="5" fill="#F4403D"></circle>
+<circle cx="126" cy="72" r="5" fill="#F4403D"></circle>
+<path d="M103 82 q3.5 5 7 0 q3.5 5 7 0" fill="none" stroke="#F4403D" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"></path>
+<path d="M152 100 C156 86 170 80 178 88 C185 96 178 108 166 112 C158 114 150 110 152 100 Z" fill="#FFFFFF" stroke="#F4403D" stroke-width="4" stroke-linejoin="round"></path>
+<path d="M166 92 l4 -3 M172 98 l4 -1" stroke="#F4403D" stroke-width="2" stroke-linecap="round"></path>
 <path d="M172 30 l10 -12" stroke="#FFC23D" stroke-width="5" stroke-linecap="round"></path>
 <path d="M180 48 l16 -3" stroke="#FFC23D" stroke-width="5" stroke-linecap="round"></path>
-<path d="M46 30 l-8 -9" stroke="#DC1F26" stroke-width="4" stroke-linecap="round"></path>
+<path d="M46 30 l-8 -9" stroke="#F4403D" stroke-width="4" stroke-linecap="round"></path>
 </svg>
 """
 
 MAIL_SVG = """
-<svg viewBox="0 0 220 152">
-<ellipse cx="120" cy="92" rx="92" ry="52" fill="#FFE3E3"></ellipse>
-<rect x="62" y="76" width="116" height="62" rx="8" fill="#E9666D"></rect>
-<path d="M62 78 L120 40 L178 78 Z" fill="#F27D83"></path>
-<rect x="78" y="36" width="84" height="74" rx="6" fill="#FFFFFF" stroke="#F2C4C4" stroke-width="1.5"></rect>
-<path d="M120 80 c-12-8-20-14-20-23 a9.5 9.5 0 0 1 20-4 a9.5 9.5 0 0 1 20 4 c0 9-8 15-20 23z" fill="#DC1F26"></path>
-<path d="M62 82 L120 114 L178 82 V130 a8 8 0 0 1 -8 8 H70 a8 8 0 0 1 -8 -8 Z" fill="#F58A8F"></path>
-<path d="M66 135 L110 108 M174 135 L130 108" stroke="#E9737A" stroke-width="2" stroke-linecap="round"></path>
-<path d="M50 46 l-10 -6 M58 34 l-6 -10 M70 29 l-2 -11" stroke="#DC1F26" stroke-width="4" stroke-linecap="round"></path>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 152">
+<path d="M48 30 l-8 -9 M40 46 l-12 -2" stroke="#F4403D" stroke-width="4" stroke-linecap="round"/>
+<path d="M172 28 l8 -10 M180 46 l13 -3" stroke="#F4403D" stroke-width="4" stroke-linecap="round"/>
+<path d="M56 64 L110 24 L164 64 Z" fill="#FDECEB" stroke="#F4403D" stroke-width="4" stroke-linejoin="round"/>
+<rect x="74" y="16" width="72" height="92" rx="5" fill="#FFFFFF" stroke="#F4403D" stroke-width="4"/>
+<rect x="84" y="28" width="10" height="10" rx="2" fill="none" stroke="#F4403D" stroke-width="2.6"/>
+<path d="M86 33 l3 3 l5 -6" fill="none" stroke="#F4403D" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M101 33 H136" stroke="#F4403D" stroke-width="3" stroke-linecap="round"/>
+<rect x="84" y="45" width="10" height="10" rx="2" fill="none" stroke="#F4403D" stroke-width="2.6"/>
+<path d="M86 50 l3 3 l5 -6" fill="none" stroke="#F4403D" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M101 50 H136" stroke="#F4403D" stroke-width="3" stroke-linecap="round"/>
+<rect x="84" y="62" width="10" height="10" rx="2" fill="none" stroke="#F4403D" stroke-width="2.6"/>
+<path d="M101 67 H128" stroke="#F4403D" stroke-width="3" stroke-linecap="round"/>
+<path d="M56 64 L110 104 L164 64 V134 a6 6 0 0 1 -6 6 H62 a6 6 0 0 1 -6 -6 Z" fill="#FDECEB" stroke="#F4403D" stroke-width="4" stroke-linejoin="round"/>
+<path d="M59 136 L96 100 M161 136 L124 100" stroke="#F4403D" stroke-width="4" stroke-linecap="round"/>
 </svg>
 """
 
 SECURITY_SVG = """
-<svg viewBox="0 0 220 152">
-<ellipse cx="110" cy="138" rx="62" ry="8" fill="#FFE3E3"></ellipse>
-<path d="M110 22 L152 38 V74 C152 102 133 119 110 128 C87 119 68 102 68 74 V38 Z" fill="#FFFFFF" stroke="#DC1F26" stroke-width="4" stroke-linejoin="round"></path>
-<path d="M100 76 v-8 a10 10 0 0 1 20 0 v8" fill="none" stroke="#DC1F26" stroke-width="4" stroke-linecap="round"></path>
-<rect x="94" y="76" width="32" height="26" rx="5" fill="#DC1F26"></rect>
-<circle cx="110" cy="86" r="3.5" fill="#FFFFFF"></circle>
-<path d="M110 89 v5" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round"></path>
-<path d="M172 30 l10 -12" stroke="#FFC23D" stroke-width="5" stroke-linecap="round"></path>
-<path d="M180 48 l16 -3" stroke="#FFC23D" stroke-width="5" stroke-linecap="round"></path>
-<path d="M46 30 l-8 -9" stroke="#DC1F26" stroke-width="4" stroke-linecap="round"></path>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 152">
+<path d="M58 34 l-9 -8 M52 52 l-12 -1" stroke="#F4403D" stroke-width="4" stroke-linecap="round"/>
+<path d="M162 34 l9 -8 M168 52 l12 -1" stroke="#F4403D" stroke-width="4" stroke-linecap="round"/>
+<path d="M110 10 L156 26 V68 C156 102 136 126 110 140 C84 126 64 102 64 68 V26 Z" fill="#FDECEB" stroke="#F4403D" stroke-width="4" stroke-linejoin="round"/>
+<path d="M110 23 L145 35 V68 C145 95 130 114 110 126 C90 114 75 95 75 68 V35 Z" fill="#FFFFFF" stroke="#F4403D" stroke-width="3.5" stroke-linejoin="round"/>
+<g transform="translate(0 -9)">
+<path d="M97 74 V64 a13 13 0 0 1 26 0 V74" fill="none" stroke="#26252A" stroke-width="4" stroke-linecap="round"/>
+<rect x="89" y="74" width="42" height="32" rx="6" fill="#FFFFFF" stroke="#26252A" stroke-width="4"/>
+<circle cx="110" cy="87" r="4.5" fill="#26252A"/>
+<path d="M110 90 V98" stroke="#26252A" stroke-width="4" stroke-linecap="round"/>
+</g>
 </svg>
 """
 
+# 탭별 헤더 고양이 (images 폴더의 PNG 사용)
+IMAGE_DIR = ROOT / "images"
+
+
+@st.cache_data
+def _png_img(filename, alt, size=152):
+    """images 폴더의 PNG를 st.html에서 보이도록 <img> 태그로 만든다."""
+
+    path = IMAGE_DIR / filename
+
+    if not path.exists():
+        return ""
+
+    data = base64.b64encode(path.read_bytes()).decode("ascii")
+
+    return (
+        f'<img src="data:image/png;base64,{data}" '
+        f'width="{size}" height="{size}" alt="{alt}" '
+        'style="display:block;margin-left:auto">'
+    )
+
+
 HEADER_ICONS = {
-    "내 정책함": (CAT_SVG, 220, 152, "케첩레터 고양이"),
-    "소식지 설정": (MAIL_SVG, 220, 152, "소식지를 받는 편지 봉투"),
-    "개인정보 설정": (SECURITY_SVG, 220, 152, "개인정보 보안 방패"),
+    "내 정책함": _png_img("cat_hello.png", "손 흔드는 케첩레터 고양이"),
+    "소식지 설정": _png_img("cat_^w^.png", "웃는 케첩레터 고양이"),
+    "개인정보 설정": _png_img("cat_saying.png", "말하는 케첩레터 고양이"),
 }
 
 
@@ -827,28 +1364,103 @@ def change_month(amount):
     st.session_state["mypage_month"] = month
 
 
-def parse_calendar_date(value):
-    """정책 날짜를 date 객체로 변환합니다."""
+def jump_to_year():
+    """연도 선택 콜백"""
+    st.session_state["mypage_year"] = st.session_state["mypage_jump_year"]
 
+
+def jump_to_month(month):
+    """월 버튼 콜백"""
+    st.session_state["mypage_month"] = month
+
+
+def jump_to_month_select():
+    """월 선택창 콜백"""
+    st.session_state["mypage_month"] = st.session_state["mypage_jump_month"]
+
+
+def jump_to_today():
+    """오늘로 이동 콜백"""
+    today = date.today()
+    st.session_state["mypage_year"] = today.year
+    st.session_state["mypage_month"] = today.month
+
+
+def parse_calendar_date(value):
+    """ISO, YYYYMMDD, 한국어 날짜 문자열을 안전하게 읽는다."""
+    from datetime import datetime
+    import re
+
+    if isinstance(value, datetime):
+        return value.date()
     if isinstance(value, date):
         return value
-
     if value is None:
         return None
 
-    try:
-        return date.fromisoformat(
-            str(value)[:10]
-        )
-    except (TypeError, ValueError):
+    text = str(value).strip()
+    if not text or text.lower() in ("none", "nan", "nat"):
         return None
+
+    # 2026-11-16, 2026.11.16, 2026년 11월 16일
+    match = re.search(
+        r"(?<!\d)(20\d{2})\s*[년./-]\s*(\d{1,2})\s*[월./-]\s*(\d{1,2})\s*일?(?!\d)",
+        text,
+    )
+    if match:
+        try:
+            return date(*map(int, match.groups()))
+        except ValueError:
+            return None
+
+    # 20261116
+    match = re.search(r"(?<!\d)(20\d{6})(?!\d)", text)
+    if match:
+        try:
+            return datetime.strptime(match.group(1), "%Y%m%d").date()
+        except ValueError:
+            return None
+
+    return None
+
+
+def _first_policy_date(policy, fields):
+    for field in fields:
+        result = parse_calendar_date(policy.get(field))
+        if result is not None:
+            return result
+    return None
 
 
 def policy_dates(policy):
-    return (
-        parse_calendar_date(policy.get("application_start")),
-        parse_calendar_date(policy.get("application_end")),
+    """정책의 신청 시작일·마감일을 여러 DB 필드에서 추출한다."""
+    import re
+
+    start = _first_policy_date(policy, (
+        "application_start", "application_start_date",
+        "apply_start_date", "start_date", "apply_start",
+    ))
+    end = _first_policy_date(policy, (
+        "application_end", "application_end_date",
+        "apply_end_date", "end_date", "deadline", "apply_end",
+    ))
+
+    # 날짜가 분리 저장되지 않은 경우 신청기간 문자열에서 보충 / 날짜 두 개가 명시돼 있을 때만 시작 및 종료로 사용
+    period = str(policy.get("application_period_text") or "")
+    date_tokens = re.findall(
+        r"(?<!\d)20\d{2}\s*[년./-]\s*\d{1,2}\s*[월./-]\s*\d{1,2}\s*일?"
+        r"|(?<!\d)20\d{6}(?!\d)",
+        period,
     )
+    parsed_dates = [parse_calendar_date(x) for x in date_tokens]
+    parsed_dates = [d for d in parsed_dates if d is not None]
+    if len(parsed_dates) >= 2:
+        if start is None:
+            start = parsed_dates[0]
+        if end is None:
+            end = parsed_dates[-1]
+
+    return start, end
 
 
 def format_period(start, end):
@@ -886,22 +1498,86 @@ def policy_kind(policy):
     return "unknown"
 
 
-def policy_description(policy, limit=48):
-    """카드에 보여줄 한 줄 설명. 정책 데이터에 맞는 필드명으로 조정하세요."""
+@st.cache_data(ttl=300, show_spinner=False)
+def load_policy_ai_summary(policy_id):
+    """맞춤정책추천 페이지와 같은 방식으로 policies.summary를 조회한다 (읽기 전용)."""
 
-    for key in (
-        "short_description",
-        "description",
-        "summary",
-        "support_content",
-    ):
-        value = policy.get(key)
+    if not policy_id:
+        return {}
 
-        if isinstance(value, str) and value.strip():
-            text = " ".join(value.split())
-            return text if len(text) <= limit else text[:limit] + "…"
+    try:
+        response = (
+            get_supabase()
+            .table("policies")
+            .select("summary")
+            .eq("policy_id", str(policy_id))
+            .limit(1)
+            .execute()
+        )
 
-    return ""
+        rows = response.data or []
+
+        if not rows:
+            return {}
+
+        summary = rows[0].get("summary") or {}
+
+        if isinstance(summary, str):
+            try:
+                summary = json.loads(summary)
+            except (ValueError, TypeError):
+                return {}
+
+        return summary if isinstance(summary, dict) else {}
+
+    except Exception:
+        return {}
+
+
+def _summary_text(value):
+    """요약 값이 문자열이 아니어도 글자로 바꿔준다."""
+
+    if value is None:
+        return ""
+
+    if isinstance(value, str):
+        return value.strip()
+
+    if isinstance(value, (list, tuple)):
+        return ", ".join(str(item).strip() for item in value if str(item).strip())
+
+    return str(value).strip()
+
+
+def policy_description(policy, limit=100):
+    """맞춤정책추천 카드와 같은 한 줄 설명: 한줄요약 → 없으면 지원내용(기호 제거)"""
+
+    # 정책 데이터에 summary가 이미 들어 있으면 그대로 쓰고, 없으면 DB에서 조회
+    summary = policy.get("summary")
+
+    if isinstance(summary, str):
+        try:
+            summary = json.loads(summary)
+        except (ValueError, TypeError):
+            summary = None
+
+    if not isinstance(summary, dict) or not summary:
+        summary = load_policy_ai_summary(str(policy.get("policy_id") or ""))
+
+    preview = (
+        _summary_text(summary.get("한줄요약"))
+        or str(policy.get("support_content") or "")
+    )
+
+    # HTML 기호를 원래 글자로, 목록 기호(□ ○ ※ ▪ • 등)는 지우기
+    preview = unescape(unescape(preview))
+    preview = re.sub(r"(^|\s)(?:[-*▪▫■□◆◇●○◦•※▶▷►]+\s*)+", " ", preview)
+    preview = re.sub(r"\s+", " ", preview).strip()
+
+    if len(preview) > limit:
+        preview = preview[:limit].rstrip() + "…"
+
+    return preview
 
 
 def calendar_policy_events(policies):
@@ -936,7 +1612,9 @@ def select_policy(policy_id, start, end):
 
     today = date.today()
 
-    if start and end and start <= today <= end:
+    if end and end < today:
+        target = today
+    elif start and end and start <= today <= end:
         target = today
     else:
         target = start or end
@@ -970,6 +1648,23 @@ def ensure_selected_policy(policies):
     return chosen
 
 
+def _clean_policy_text(policy):
+    """DB에 &quot; 처럼 변환돼 저장된 글자를 원래 문자(" 등)로 되돌린다."""
+
+    cleaned = {}
+
+    for key, value in policy.items():
+        if isinstance(value, str):
+            # &amp;quot; 처럼 두 번 변환된 경우까지 대비해 최대 2번 되돌림
+            for _ in range(2):
+                restored = unescape(value)
+                if restored == value:
+                    break
+                value = restored
+        cleaned[key] = value
+
+    return cleaned
+
 # Supabase - 내가 저장한 정책 조회
 def load_my_saved_policies(saved_ids):
     """스크랩 ID 목록을 전체 정책 데이터와 연결한다."""
@@ -977,14 +1672,21 @@ def load_my_saved_policies(saved_ids):
     if not saved_ids:
         return []
 
+    all_policies = get_policies()
+    # get_policies()가 pandas.DataFrame을 반환하는 경우도 지원
+    if hasattr(all_policies, "to_dict") and hasattr(all_policies, "columns"):
+        rows = all_policies.to_dict(orient="records")
+    else:
+        rows = list(all_policies or [])
+
     policy_map = {
         str(policy["policy_id"]): policy
-        for policy in get_policies()
-        if policy.get("policy_id") is not None
+        for policy in rows
+        if isinstance(policy, dict) and policy.get("policy_id") is not None
     }
 
     return [
-        policy_map[policy_id]
+        _clean_policy_text(policy_map[policy_id])
         for policy_id in saved_ids
         if policy_id in policy_map
     ]
@@ -1078,8 +1780,8 @@ def render_saved_policies(logged_in, saved_ids, policies, load_failed, selected_
                 st.html(f"""
                 <style>
                 .st-key-mypage_saved_item_{index} {{
-                    background: #FFF1F1 !important;
-                    border-color: #DC1F26 !important;
+                    background: #FFFFFF !important;
+                    border-color: #536B85 !important;
                 }}
                 </style>
                 """)
@@ -1095,9 +1797,15 @@ def render_saved_policies(logged_in, saved_ids, policies, load_failed, selected_
             category = escape(str(policy.get("category") or "분야 미확인"))
             desc = escape(policy_description(policy))
 
-            if kind == "range":
+            if kind == "range" and end is not None and end < date.today():
                 period_html = (
-                    f'<span class="cu-period-range">'
+                    '<span class="cu-period-closed">'
+                    f'{_svg(ICON_PATHS["alert"], size=14, color="#9A9A9A", width=2.2)}'
+                    '마감</span>'
+                )
+            elif kind == "range":
+                period_html = (
+                    '<span class="cu-period-range">'
                     f'{escape(format_period(start, end))}</span>'
                 )
             elif kind == "always":
@@ -1105,7 +1813,7 @@ def render_saved_policies(logged_in, saved_ids, policies, load_failed, selected_
             else:
                 period_html = (
                     '<span class="cu-period-unknown">'
-                    f'{_svg(ICON_PATHS["alert"], size=14, color="#8A5200", width=2.2)}'
+                    f'{_svg(ICON_PATHS["alert"], size=14, color="#536B85", width=2.2)}'
                     '확인 필요</span>'
                 )
 
@@ -1161,7 +1869,22 @@ def render_saved_policies(logged_in, saved_ids, policies, load_failed, selected_
                                 else:
                                     st.error("스크랩 해제에 실패했습니다.")
 
-                        official_url = safe_policy_link(policy.get("source_url"))
+                        # 검색 페이지와 동일한 공식 링크 후보를 사용
+                        official_url = next(
+                            (
+                                candidate
+                                for field in (
+                                    "source_url", "original_url", "official_url",
+                                    "policy_url", "detail_url", "reference_url",
+                                    "source_link", "detail_link", "policy_link",
+                                    "url", "link", "application_url", "apply_url",
+                                    "사이트링크", "참고사이트", "원문URL",
+                                    "원문링크", "상세URL",
+                                )
+                                if (candidate := safe_policy_link(policy.get(field)))
+                            ),
+                            None,
+                        )
 
                         if official_url:
                             with st.container(key=f"mypage_link_{index}"):
@@ -1186,9 +1909,6 @@ def calendar_html(year, month, events, selected_event):
 
     today = date.today()
     weeks = calendar.Calendar(firstweekday=6).monthdatescalendar(year, month)
-
-    starts = {e["start"] for e in events if e["start"]}
-    ends = {e["end"] for e in events if e["end"]}
 
     sel_start = selected_event["start"] if selected_event else None
     sel_end = selected_event["end"] if selected_event else None
@@ -1222,22 +1942,17 @@ def calendar_html(year, month, events, selected_event):
                 if day == sel_end or col == 6:
                     classes.append("band-right")
 
-            if day in edges:
-                classes.append("edge")
+            if day == sel_end:
+                classes.extend(["edge", "edge-end"])
+            elif day == sel_start:
+                classes.extend(["edge", "edge-start"])
 
             if day == today:
                 classes.append("today")
 
-            if day in ends:
-                dot = '<span class="cu-dot end"></span>'
-            elif day in starts:
-                dot = '<span class="cu-dot start"></span>'
-            else:
-                dot = ""
-
             parts.append(
                 f'<div class="{" ".join(classes)}">'
-                f'<span class="cu-num">{day.day}</span>{dot}</div>'
+                f'<span class="cu-num">{day.day}</span></div>'
             )
 
     parts.append("</div>")
@@ -1256,6 +1971,16 @@ def render_calendar_box(policies, events, selected_id):
         (e for e in events if e["policy_id"] == selected_id),
         None,
     )
+
+    # 마감된 정책은 달력에 기간을 그리지 않음
+    selected_closed = (
+        selected_event is not None
+        and selected_event["end"] is not None
+        and selected_event["end"] < date.today()
+    )
+
+    if selected_closed:
+        selected_event = None
 
     with st.container(key="mypage_calendar_box"):
 
@@ -1287,7 +2012,58 @@ def render_calendar_box(policies, events, selected_id):
                 )
 
         with title_col:
-            st.html(f'<div class="cu-month-title">{year}년 {month}월</div>')
+            with st.container(key="mypage_ym_title"):
+                with st.popover(f"{year}년 {month}월"):
+                    with st.container(key="mypage_ym_picker"):
+
+                        this_year = date.today().year
+                        year_options = sorted(
+                            set(range(this_year - 3, this_year + 4)) | {year}
+                        )
+
+                        # 화살표로 이동해도 선택판이 현재 연·월을 보여주도록 동기화
+                        st.session_state["mypage_jump_year"] = year
+                        st.session_state["mypage_jump_month"] = month
+
+                        year_col, month_col = st.columns(2, gap="small")
+
+                        with year_col:
+                            st.selectbox(
+                                "연도",
+                                year_options,
+                                key="mypage_jump_year",
+                                format_func=lambda y: f"{y}년",
+                                on_change=jump_to_year,
+                            )
+
+                        with month_col:
+                            st.selectbox(
+                                "월",
+                                list(range(1, 13)),
+                                key="mypage_jump_month",
+                                format_func=lambda m: f"{m}월",
+                                on_change=jump_to_month_select,
+                            )
+
+                        month_cols = st.columns(4, gap="small")
+
+                        for m in range(1, 13):
+                            with month_cols[(m - 1) % 4]:
+                                st.button(
+                                    f"{m}월",
+                                    key=f"mypage_jump_month_{m}",
+                                    type="primary" if m == month else "secondary",
+                                    on_click=jump_to_month,
+                                    args=(m,),
+                                    use_container_width=True,
+                                )
+
+                        st.button(
+                            "오늘 날짜로 이동",
+                            key="mypage_jump_today",
+                            on_click=jump_to_today,
+                            use_container_width=True,
+                        )
 
         with next_col:
             with st.container(key="mypage_month_next"):
@@ -1304,14 +2080,15 @@ def render_calendar_box(policies, events, selected_id):
         if selected_event:
             caption = (
                 '<div class="cu-cal-caption">'
-                '<span class="swatch"></span>'
                 f'<b>{escape(selected_event["title"])}</b> · '
                 f'{escape(format_period(selected_event["start"], selected_event["end"]))}'
                 '</div>'
             )
         elif selected_policy is not None:
             name = escape(str(selected_policy.get("policy_name") or "선택한 정책"))
-            if policy_kind(selected_policy) == "always":
+            if selected_closed:
+                message = f"{name}은(는) 이미 마감된 정책입니다."
+            elif policy_kind(selected_policy) == "always":
                 message = f"{name}은(는) 상시 모집이라 달력에 기간이 표시되지 않아요."
             else:
                 message = f"{name}은(는) 신청 기간이 확인되지 않았어요. 공식 공고를 확인해 주세요."
@@ -1328,9 +2105,9 @@ def render_calendar_box(policies, events, selected_id):
             + caption
             + """
             <div class="cu-legend">
-                <span><i style="width:8px;height:8px;border-radius:50%;background:#6D3FD8;"></i>신청 시작</span>
-                <span><i style="width:8px;height:8px;border-radius:50%;background:#DC1F26;"></i>신청 마감</span>
-                <span><i style="width:18px;height:8px;border-radius:4px;background:#FFD3D3;"></i>신청 기간</span>
+                <span><i style="width:12px;height:12px;border-radius:50%;background:#536B85;"></i>신청 시작</span>
+                <span><i style="width:12px;height:12px;border-radius:50%;background:#F4403D;"></i>신청 마감</span>
+                <span><i style="width:18px;height:8px;border-radius:4px;background:#DFE9F1;"></i>신청 기간</span>
                 <span><i style="width:12px;height:12px;border-radius:50%;box-shadow:inset 0 0 0 2px #1F1A19;"></i>오늘</span>
             </div>
             """
@@ -1429,11 +2206,14 @@ render_navbar()
 with st.container(key="catchup_mypage"):
 
     # 상단 소개 + 탭별 아이콘
-    header_icon = _as_img(
-        *HEADER_ICONS.get(
-            st.session_state["mypage_tab"],
-            HEADER_ICONS["내 정책함"],
-        )
+    header_entry = HEADER_ICONS.get(
+        st.session_state["mypage_tab"],
+        HEADER_ICONS["내 정책함"],
+    )
+    header_icon = (
+        header_entry
+        if isinstance(header_entry, str)
+        else _as_img(*header_entry)
     )
 
     st.html(f"""
@@ -1589,7 +2369,7 @@ with st.container(key="catchup_mypage"):
             border-radius: 20px !important;
             padding: 24px !important;
             margin-bottom: 14px !important;
-            box-shadow: 0 8px 28px rgba(220, 31, 38, .05);
+            box-shadow: none;
         }
 
         .newsletter-heading {
@@ -1631,7 +2411,7 @@ with st.container(key="catchup_mypage"):
         }
 
         [class*="st-key-newsletter_card_"] {
-            accent-color: #DC1F26;
+            accent-color: #F4403D;
         }
 
         /* 소식지 유형: 레이아웃 카드 3개 (카드 전체 클릭) */
@@ -1648,7 +2428,7 @@ with st.container(key="catchup_mypage"):
         }
 
         [class*="st-key-newsletter_layout_"]:has([class*="st-key-newsletter_pick_"] button:focus-visible) {
-            outline: 3px solid #DC1F26;
+            outline: 3px solid #F4403D;
             outline-offset: 2px;
         }
 
@@ -1695,8 +2475,8 @@ with st.container(key="catchup_mypage"):
         }
 
         .layout-check.on {
-            background: #DC1F26;
-            border-color: #DC1F26;
+            background: #F4403D;
+            border-color: #F4403D;
         }
 
         .layout-preview {
@@ -1725,17 +2505,18 @@ with st.container(key="catchup_mypage"):
         }
 
         .st-key-newsletter_save button {
-            background: #DC1F26 !important;
-            border: 1px solid #DC1F26 !important;
+            background: #DFE9F1 !important;
+            border: 1px solid #DFE9F1 !important;
         }
 
         .st-key-newsletter_save button:hover {
-            background: #C0181F !important;
+            background: #CFDDE9 !important;
+            border-color: #CFDDE9 !important;
         }
 
         .st-key-newsletter_save button p {
-            color: #FFFFFF !important;
-            -webkit-text-fill-color: #FFFFFF !important;
+            color: #1F1A19 !important;
+            -webkit-text-fill-color: #1F1A19 !important;
             font-size: 16px !important;
             font-weight: 700 !important;
         }
@@ -1746,7 +2527,7 @@ with st.container(key="catchup_mypage"):
         }
 
         .st-key-newsletter_reset button:hover {
-            border-color: #DC1F26 !important;
+            border-color: #F4403D !important;
         }
 
         .st-key-newsletter_reset button p {
@@ -1912,9 +2693,9 @@ with st.container(key="catchup_mypage"):
             st.html(f"""
             <style>
             .st-key-newsletter_layout_{st.session_state["newsletter_type"]} {{
-                background: #FFF1F1 !important;
-                border-color: #DC1F26 !important;
-                box-shadow: 0 6px 18px rgba(220, 31, 38, .12);
+                background: #FDECEB !important;
+                border-color: #F4403D !important;
+                box-shadow: none;
             }}
             </style>
             """)
@@ -1949,6 +2730,7 @@ with st.container(key="catchup_mypage"):
                                 "월 2회 (매월 1일, 15일 발송)",
                         }[value],
                         key="newsletter_frequency",
+                        horizontal=True,
                         label_visibility="collapsed",
                     )
 
@@ -2214,7 +2996,7 @@ with st.container(key="catchup_mypage"):
 
         [class*="st-key-mypref_panel_"]
         [data-testid="stFormSubmitButton"] button {
-            background: #EF1420 !important;
+            background: #DFE9F1 !important;
             border: none !important;
             border-radius: 10px !important;
             min-height: 45px !important;
@@ -2222,8 +3004,14 @@ with st.container(key="catchup_mypage"):
 
         [class*="st-key-mypref_panel_"]
         [data-testid="stFormSubmitButton"] button p {
-            color: #FFFFFF !important;
+            color: #1F1A19 !important;
+            -webkit-text-fill-color: #1F1A19 !important;
             font-weight: 850 !important;
+        }
+
+        [class*="st-key-mypref_panel_"]
+        [data-testid="stFormSubmitButton"] button:hover {
+            background: #CFDDE9 !important;
         }
         </style>
         """)
@@ -2477,7 +3265,7 @@ with st.container(key="catchup_mypage"):
             [class*="st-key-mypref_phone_edit_btn"] button {
                 background: #FFFFFF !important;
                 border: 1px solid #D9D9DF !important;
-                border-radius: 9px !important;
+                border-radius: 6px !important;
                 box-shadow: none !important;
                 min-height: 42px !important;
             }
@@ -2494,8 +3282,8 @@ with st.container(key="catchup_mypage"):
 
             [class*="st-key-mypref_password_edit_btn"] button:hover,
             [class*="st-key-mypref_phone_edit_btn"] button:hover {
-                background: #FFF0F2 !important;
-                border-color: #EF2935 !important;
+                background: #FDECEB !important;
+                border-color: #F4403D !important;
             }
 
             </style>
@@ -2631,15 +3419,13 @@ with st.container(key="catchup_mypage"):
                     )
 
                 with password_btn_col:
+                    if st.session_state.get("mypref_edit_password", False):
+                        st.html(
+                            "<style>.st-key-mypref_password_edit_btn button p::after"
+                            "{transform: rotate(180deg);}</style>"
+                        )
                     if st.button(
-                        (
-                            "비밀번호 수정 ▲"
-                            if st.session_state.get(
-                                "mypref_edit_password",
-                                False,
-                            )
-                            else "비밀번호 수정 ▼"
-                        ),
+                        "비밀번호 수정",
                         key="mypref_password_edit_btn",
                         use_container_width=True,
                     ):
@@ -2788,15 +3574,13 @@ with st.container(key="catchup_mypage"):
                     )
 
                 with phone_btn_col:
+                    if st.session_state.get("mypref_edit_phone", False):
+                        st.html(
+                            "<style>.st-key-mypref_phone_edit_btn button p::after"
+                            "{transform: rotate(180deg);}</style>"
+                        )
                     if st.button(
-                        (
-                            "번호 수정 ▲"
-                            if st.session_state.get(
-                                "mypref_edit_phone",
-                                False,
-                            )
-                            else "번호 수정 ▼"
-                        ),
+                        "번호 수정",
                         key="mypref_phone_edit_btn",
                         use_container_width=True,
                     ):

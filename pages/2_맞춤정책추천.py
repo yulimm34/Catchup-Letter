@@ -1,14 +1,19 @@
 import re
+import base64
 import hashlib
+import json
 from datetime import date, datetime
 from pathlib import Path
-from html import escape
+from html import escape, unescape
 from urllib.parse import urlparse
+from orchestrator.detail import get_detail_summary
 
 import pandas as pd
 import streamlit as st
+import streamlit.components.v1 as components
 
 from src.database import get_policies
+from src.agent_search_bridge import run_ai_policy_search
 from src.user_preferences import (
     save_user_preferences,
     get_current_user_id,
@@ -84,7 +89,7 @@ PAGE_CSS = """
 
 .policy-title-wrap {
     text-align: center;
-    margin: 0 0 15px;
+    margin: 45px 0 55px;
 }
 
 .policy-main-title {
@@ -100,31 +105,6 @@ PAGE_CSS = """
     line-height: 1.3;
 }
 
-.policy-main-title::before {
-    content: "";
-    position: absolute;
-    width: 13px;
-    height: 4px;
-    background: #E9282D;
-    top: -5px;
-    right: -15px;
-    transform: rotate(-65deg);
-    border-radius: 3px;
-}
-
-.policy-main-title::after {
-    content: "";
-    position: absolute;
-    width: 15px;
-    height: 4px;
-    background: #E9282D;
-    top: 7px;
-    right: -24px;
-    transform: rotate(-15deg);
-    border-radius: 3px;
-}
-
-
 /* 관심분야 선택 */
 
 [class*="st-key-interest_box_"] button {
@@ -134,7 +114,7 @@ PAGE_CSS = """
     padding: 7px 4px !important;
 
     background: #FFFFFF !important;
-    border: 1px solid #E2E2E2 !important;
+    border: 1px solid #536B85 !important;
     border-radius: 13px !important;
 
     box-shadow: none !important;
@@ -154,18 +134,18 @@ PAGE_CSS = """
 
 [class*="st-key-interest_box_"]
 button[kind="primary"] {
-    background: #FFF0F2 !important;
-    border-color: #FFD6DC !important;
+    background: #FDECEB !important;
+    border: 2px solid #F4403D !important;
 }
 
 [class*="st-key-interest_box_"]
 button[kind="primary"] p {
-    color: #E9282D !important;
-    -webkit-text-fill-color: #E9282D !important;
+    color: #F4403D !important;
+    -webkit-text-fill-color: #F4403D !important;
 }
 
 [class*="st-key-interest_box_"] button:hover {
-    border-color: #E9282D !important;
+    border-color: #F4403D !important;
 }
 
 
@@ -174,27 +154,13 @@ button[kind="primary"] p {
 .st-key-policy-filter-panel {
     position: relative;
 
-    background: #FFF1F3 !important;
+    background: #DFE9F1 !important;
     border: none !important;
     border-radius: 17px !important;
 
     padding: 12px !important;
     margin-top: 13px !important;
     margin-bottom: 10px !important;
-}
-
-.st-key-policy-filter-panel::before {
-    content: "";
-    position: absolute;
-
-    width: 17px;
-    height: 17px;
-
-    top: -8px;
-    left: 50%;
-
-    background: #FFF1F3;
-    transform: translateX(-50%) rotate(45deg);
 }
 
 .st-key-policy-filter-inner {
@@ -275,7 +241,7 @@ button[kind="primary"] p {
 .st-key-policy-main-area
 [data-testid="stSelectbox"]
 [data-baseweb="select"] svg {
-    color: #E9282D !important;
+    color: #F4403D !important;
 }
 
 /* 펼쳐지는 드롭다운 목록 */
@@ -291,7 +257,7 @@ button[kind="primary"] p {
 
 [data-baseweb="popover"]
 [role="option"]:hover {
-    background: #FFF0F2 !important;
+    background: #FDECEB !important;
 }
 
 
@@ -331,7 +297,7 @@ button[kind="primary"] p {
 
 .st-key-policy-main-area
 [data-testid="stTextInput"] input:focus {
-    border-color: #E9282D !important;
+    border-color: #F4403D !important;
     box-shadow: none !important;
 }
 
@@ -366,7 +332,7 @@ button[kind="primary"] p {
 
 .st-key-policy-main-area
 [data-testid="stDateInput"] svg {
-    color: #E9282D !important;
+    color: #F4403D !important;
 }
 
 [data-baseweb="calendar"] {
@@ -382,10 +348,10 @@ button[kind="primary"] p {
     padding: 6px 12px;
     margin-top: 4px;
 
-    background: #FFF0F2;
+    background: #FDECEB;
     border-radius: 9px;
 
-    color: #E9282D;
+    color: #F4403D;
     font-size: 12px;
     font-weight: 850;
 }
@@ -441,20 +407,20 @@ button[kind="primary"] p {
 [class*="st-key-filter_chip_"]
 button[kind="primary"] {
     background: #FFFFFF !important;
-    border: 1.5px solid #E9282D !important;
+    border: 1.5px solid #F4403D !important;
 }
 
 [class*="st-key-filter_chip_"]
 button[kind="primary"] p {
-    color: #E9282D !important;
-    -webkit-text-fill-color: #E9282D !important;
+    color: #F4403D !important;
+    -webkit-text-fill-color: #F4403D !important;
 }
 
 
 /* 접수 중 정책 체크 */
 
 .st-key-policy-deadline-box {
-    background: #E9F8EA !important;
+    background: #F8F8F7 !important;
     border-radius: 9px !important;
 
     padding: 3px 12px !important;
@@ -487,7 +453,7 @@ label > div:first-of-type:not([data-testid="stWidgetLabel"]) {
 label:has(input:checked)
 > div:first-of-type:not([data-testid="stWidgetLabel"]) {
     background-color: #FFFFFF !important;
-    border-color: #E9282D !important;
+    border-color: #F4403D !important;
 }
 
 .st-key-policy-main-area
@@ -498,7 +464,7 @@ label:has(input:checked)
 [data-testid="stCheckbox"]
 label:has(input:checked)
 > div:first-of-type svg path {
-    stroke: #E9282D !important;
+    stroke: #F4403D !important;
     fill: none !important;
 }
 
@@ -518,7 +484,7 @@ label:has(input:checked)
     width: 100% !important;
     min-height: 40px !important;
 
-    background: #EF1420 !important;
+    background: #F4403D !important;
     border: none !important;
     border-radius: 999px !important;
 
@@ -538,7 +504,7 @@ label:has(input:checked)
     min-height: 40px !important;
 
     background: #FFFFFF !important;
-    border: 1.5px solid #E9282D !important;
+    border: 1.5px solid #F4403D !important;
     border-radius: 999px !important;
 
     box-shadow: none !important;
@@ -553,37 +519,101 @@ label:has(input:checked)
 }
 
 
-/* 검색창 */
 
-.st-key-policy_search_box
-[data-testid="stTextInput"] input {
-    min-height: 43px !important;
-    height: 43px !important;
+/* 검색창: 입력창과 돋보기 버튼 통합 */
 
+/* 두 요소를 감싸는 영역 */
+.st-key-policy_search_combined {
+    position: relative !important;
+    width: 80% !important;
+    margin: 0 auto !important;
+}
+
+/* 검색창 바깥 테두리 */
+.st-key-policy_search_combined
+[data-testid="stTextInputRootElement"] {
+    height: 46px !important;
+    min-height: 46px !important;
     background: #FFFFFF !important;
-    border: 1.5px solid #E9282D !important;
+    border: 1px solid #DFE9F1 !important;
     border-radius: 999px !important;
+    box-shadow: none !important;
+}
 
-    padding: 8px 18px !important;
+/* 텍스트 입력칸 */
+.st-key-policy_search_combined
+[data-testid="stTextInput"] input {
+    height: 44px !important;
+    min-height: 44px !important;
+    width: 100% !important;
+    padding: 0 60px 0 18px !important;
+    background: #FFFFFF !important;
+    border: none !important;
+    border-radius: 999px !important;
+    box-shadow: none !important;
+    outline: none !important;
     font-size: 13px !important;
 }
 
-.st-key-policy_search_icon button {
-    min-height: 41px !important;
-
-    background: #E9282D !important;
-    border: none !important;
-    border-radius: 999px !important;
+/* 검색창을 클릭했을 때 회청색 테두리 */
+.st-key-policy_search_combined
+[data-testid="stTextInputRootElement"]:focus-within {
+    border-color: #536B85 !important;
+    box-shadow: none !important;
+    outline: none !important;
 }
 
-.st-key-policy_search_icon button p {
+/* 돋보기 버튼을 검색창 오른쪽 안으로 이동 */
+.st-key-policy_search_combined
+[data-testid="stElementContainer"]:has(
+    [data-testid="stButton"]
+) {
+    position: absolute !important;
+    top: 5px !important;
+    right: 6px !important;
+    width: 36px !important;
+    z-index: 5 !important;
+}
+
+/* 돋보기 버튼: 빨간색 원형 */
+.st-key-policy_search_combined button {
+    width: 36px !important;
+    min-width: 36px !important;
+    height: 36px !important;
+    min-height: 36px !important;
+
+    padding: 0 !important;
+    margin: 0 !important;
+
+    background: #F4403D !important;
+    border: none !important;
+    border-radius: 50% !important;
+    box-shadow: none !important;
+
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+}
+
+/* 돋보기 기호를 원의 중앙에 정렬 */
+.st-key-policy_search_combined button p {
     color: #FFFFFF !important;
     -webkit-text-fill-color: #FFFFFF !important;
 
-    font-size: 19px !important;
-    font-weight: 900 !important;
+    font-size: 25px !important;
+    line-height: 1 !important;
+
+    margin: 0 !important;
+    padding: 0 !important;
+    text-align: center !important;
 }
 
+/* 마우스를 올렸을 때 */
+.st-key-policy_search_combined button:hover {
+    background: #D73836 !important;
+    border: none !important;
+    box-shadow: none !important;
+}
 
 /* 검색 결과 헤더 */
 
@@ -594,7 +624,7 @@ label:has(input:checked)
 }
 
 .policy-count span {
-    color: #E9282D;
+    color: #F4403D;
 }
 
 
@@ -672,8 +702,8 @@ label:has(input:checked)
 }
 
 .status-open {
-    color: #E9282D;
-    background: #FFE9EB;
+    color: #F4403D;
+    background: #FDECEB;
 }
 
 .status-close {
@@ -682,8 +712,8 @@ label:has(input:checked)
 }
 
 .status-soon {
-    color: #E9282D;
-    background: #FFF0F2;
+    color: #F4403D;
+    background: #FDECEB;
 }
 
 .policy-period {
@@ -707,15 +737,15 @@ label:has(input:checked)
 
     background: #FFFFFF !important;
 
-    border: 1.5px solid #E9282D !important;
+    border: 1.5px solid #F4403D !important;
     border-radius: 10px !important;
 
     box-shadow: none !important;
 }
 
 [class*="st-key-policy_detail_btn_"] button p {
-    color: #E9282D !important;
-    -webkit-text-fill-color: #E9282D !important;
+    color: #F4403D !important;
+    -webkit-text-fill-color: #F4403D !important;
 
     font-size: 11px !important;
     font-weight: 850 !important;
@@ -785,12 +815,12 @@ label:has(input:checked)
 button[kind="primary"]::before,
 [class*="st-key-policy_scrap_"]
 button[data-testid="stBaseButton-primary"]::before {
-    background-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cpath%20fill%3D%22%23E9282D%22%20stroke%3D%22%23E9282D%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%20d%3D%22M19%2021l-7-4-7%204V5a2%202%200%200%201%202-2h10a2%202%200%200%201%202%202z%22%2F%3E%3C%2Fsvg%3E") !important;
+    background-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cpath%20fill%3D%22%23F4403D%22%20stroke%3D%22%23F4403D%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%20d%3D%22M19%2021l-7-4-7%204V5a2%202%200%200%201%202-2h10a2%202%200%200%201%202%202z%22%2F%3E%3C%2Fsvg%3E") !important;
 }
 
 /* 마우스를 올렸을 때 */
 [class*="st-key-policy_scrap_"] button:hover {
-    background: #FFF1F3 !important;
+    background: #FDECEB !important;
 }
 
 [class*="st-key-policy_scrap_"] button:hover::before {
@@ -810,7 +840,7 @@ button[data-testid="stBaseButton-primary"]::before {
     width: 100% !important;
     min-height: 52px !important;
 
-    background: #EF101C !important;
+    background: #F4403D !important;
     border: none !important;
     border-radius: 999px !important;
 
@@ -827,12 +857,12 @@ button[data-testid="stBaseButton-primary"]::before {
 
 .st-key-policy_load_more button {
     background: #FFFFFF !important;
-    border: 1px solid #E9282D !important;
+    border: 1px solid #F4403D !important;
     border-radius: 10px !important;
 }
 
 .st-key-policy_load_more button p {
-    color: #E9282D !important;
+    color: #F4403D !important;
 }
 
 
@@ -871,6 +901,614 @@ button[data-testid="stBaseButton-primary"]::before {
     .st-key-policy_my_scraps button p {
         font-size: 14px !important;
     }
+}
+
+
+/* CATCHUP_AI_STYLE_FIX_V1 */
+
+/* AI 조건 매칭 실행 버튼 */
+.st-key-policy_agent_match_button button {
+    background: #F4403D !important;
+    background-color: #F4403D !important;
+    border: 1px solid #F4403D !important;
+    border-radius: 12px !important;
+    min-height: 44px !important;
+    box-shadow: none !important;
+}
+
+.st-key-policy_agent_match_button button p,
+.st-key-policy_agent_match_button button span {
+    color: #FFFFFF !important;
+    -webkit-text-fill-color: #FFFFFF !important;
+    font-weight: 850 !important;
+}
+
+.st-key-policy_agent_match_button button:hover {
+    background: #D73836 !important;
+    border-color: #D73836 !important;
+}
+
+/* 정책 카드 펼침 영역 */
+[class*="st-key-policy_card_"]
+[data-testid="stExpander"] {
+    background: #FFFFFF !important;
+    border: 1px solid #E5E5E5 !important;
+    border-radius: 10px !important;
+    overflow: hidden;
+}
+
+[class*="st-key-policy_card_"]
+[data-testid="stExpander"] details {
+    background: #FFFFFF !important;
+    color: #222222 !important;
+}
+
+[class*="st-key-policy_card_"]
+[data-testid="stExpander"] summary {
+    background: #FFFFFF !important;
+    background-color: #FFFFFF !important;
+    color: #222222 !important;
+    -webkit-text-fill-color: #222222 !important;
+}
+
+[class*="st-key-policy_card_"]
+[data-testid="stExpander"] summary:hover {
+    background: #FDECEB !important;
+}
+
+[class*="st-key-policy_card_"]
+[data-testid="stExpander"] summary p,
+[class*="st-key-policy_card_"]
+[data-testid="stExpander"] summary span,
+[class*="st-key-policy_card_"]
+[data-testid="stExpander"] summary svg {
+    color: #222222 !important;
+    -webkit-text-fill-color: #222222 !important;
+}
+
+[class*="st-key-policy_card_"]
+[data-testid="stExpander"] [data-testid="stExpanderDetails"] {
+    background: #FFFFFF !important;
+    color: #222222 !important;
+}
+
+[class*="st-key-policy_card_"]
+[data-testid="stExpander"] [data-testid="stExpanderDetails"] p {
+    color: #333333 !important;
+    -webkit-text-fill-color: #333333 !important;
+}
+
+
+/* ===== 정책 검색 결과: 참고 이미지형 컴팩트 카드 ===== */
+[class*="st-key-policy_card_"] {
+    padding: 15px !important;
+    min-height: 235px !important;
+    border: 1px solid #E1DEDA !important;
+    border-radius: 9px !important;
+}
+.compact-meta { display:flex; align-items:center; gap:6px; min-height:25px; }
+
+/* 정책 카드 신청 상태: 알약형 배지 */
+.compact-status {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+
+    min-height: 24px;
+    padding: 4px 12px;
+
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 800;
+    line-height: 1.2;
+    white-space: nowrap;
+
+    color: #FFFFFF !important;
+    background: #F4403D !important;
+}
+
+/* 상시 · D-Day · D-00 · 접수 중 */
+.compact-status.status-open {
+    background: #F4403D !important;
+    color: #FFFFFF !important;
+}
+
+/* 예정 · 확인 필요 */
+.compact-status.status-soon {
+    background: #536B85 !important;
+    color: #FFFFFF !important;
+}
+
+/* 마감 */
+.compact-status.status-close {
+    background: #9A9A9A !important;
+    color: #FFFFFF !important;
+}
+
+
+/* 정책 카드 분야: 아이콘만 표시 */
+.compact-category {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: transparent;
+    padding: 0;
+    border: none;
+    flex-shrink: 0;
+}
+
+.compact-category img {
+    display: block;
+    width: 18px;
+    height: 18px;
+}
+.compact-policy-title { color:#242424; font-weight:850; font-size:14px; line-height:1.45; margin:10px 0 9px; min-height:41px; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+.compact-policy-desc { color:#888; font-size:12px; line-height:1.55; min-height:55px; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; }
+.compact-policy-period { color:#292929; font-size:12px; font-weight:800; margin:12px 0 10px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.compact-policy-period span { color:#515151; font-weight:500; }
+
+/* AI 요약 / 원문 버튼: 청회색 디자인 */
+[class*="st-key-policy_compact_ai_"] button,
+[class*="st-key-policy_compact_source_"] a,
+[class*="st-key-policy_compact_source_"] button {
+    width: 100% !important;
+    min-height: 37px !important;
+    background: #DFE9F1 !important;
+    border: 1px solid #536B85 !important;
+    border-radius: 8px !important;
+    color: #536B85 !important;
+    font-weight: 800 !important;
+    box-shadow: none !important;
+    font-size: 12px !important;
+}
+
+/* AI 요약 / 원문 글자: 청회색 + 볼드 */
+[class*="st-key-policy_compact_ai_"] button p,
+[class*="st-key-policy_compact_source_"] button p,
+[class*="st-key-policy_compact_source_"] a p {
+    color: #536B85 !important;
+    -webkit-text-fill-color: #536B85 !important;
+    font-size: 12px !important;
+    font-weight: 800 !important;
+}
+
+/* 마우스를 올렸을 때 */
+[class*="st-key-policy_compact_ai_"] button:hover,
+[class*="st-key-policy_compact_source_"] a:hover,
+[class*="st-key-policy_compact_source_"] button:hover {
+    border-color: #536B85 !important;
+    background: #C9D9E6 !important;
+}
+
+/* 판정 펼치기를 작은 보조 줄로 취급 */
+[class*="st-key-policy_card_"] [data-testid="stExpander"] { border:0 !important; margin:0 0 5px !important; }
+[class*="st-key-policy_card_"] [data-testid="stExpander"] summary { padding:4px 0 !important; min-height:26px !important; }
+[class*="st-key-policy_card_"] [data-testid="stExpander"] summary p { font-size:11px !important; color:#777 !important; }
+
+/* ===== 검색 조건 영역: 마이페이지 '나의 조건 설정'과 같은 색 ===== */
+
+/* 바깥 회청색 상자 */
+.st-key-policy-main-area .st-key-policy-filter-panel {
+    background: #DFE9F1 !important;
+    border: 1px solid #DFE9F1 !important;
+    border-radius: 24px !important;
+    padding: 18px !important;
+    box-shadow: none !important;
+}
+
+/* 안쪽 흰 상자 */
+.st-key-policy-main-area .st-key-policy-filter-inner {
+    background: #FFFFFF !important;
+    border: 1px solid #E3E9EF !important;
+    border-radius: 18px !important;
+    padding: 22px !important;
+    box-shadow: none !important;
+}
+
+/* 항목 이름(지역, 학력 등) */
+.st-key-policy-main-area .st-key-policy-filter-panel label p,
+.st-key-policy-main-area .st-key-policy-filter-panel .filter-section-label {
+    color: #1F1A19 !important;
+    -webkit-text-fill-color: #1F1A19 !important;
+    font-weight: 800 !important;
+}
+
+/* 선택창 (지역, 혼인여부) */
+.st-key-policy-main-area .st-key-policy-filter-panel [data-baseweb="select"] > div {
+    background: #F8F8F7 !important;
+    border: 1px solid #E3E9EF !important;
+    border-radius: 8px !important;
+    box-shadow: none !important;
+}
+
+.st-key-policy-main-area .st-key-policy-filter-panel [data-baseweb="select"] svg {
+    color: #5E5553 !important;
+    fill: #5E5553 !important;
+}
+
+/* 입력칸 (생년월일, 연소득): 바깥 테두리 한 줄만 */
+.st-key-policy-main-area .st-key-policy-filter-panel [data-baseweb="input"] {
+    background: #F8F8F7 !important;
+    border: 1px solid #E3E9EF !important;
+    border-radius: 8px !important;
+    box-shadow: none !important;
+}
+
+.st-key-policy-main-area .st-key-policy-filter-panel [data-baseweb="input"] > div,
+.st-key-policy-main-area .st-key-policy-filter-panel [data-baseweb="input"] input {
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+}
+
+.st-key-policy-main-area .st-key-policy-filter-panel [data-testid="stDateInput"] svg {
+    color: #5E5553 !important;
+}
+
+/* 나이 안내 (만 OO세) */
+.st-key-policy-main-area .policy-age {
+    background: #DFE9F1 !important;
+    color: #536B85 !important;
+}
+
+/* 학력 · 취업상태 · 특화분야 칩 */
+.st-key-policy-main-area [class*="st-key-filter_chip_"] button {
+    background: #FFFFFF !important;
+    border: 1px solid #DFE9F1 !important;
+    box-shadow: none !important;
+}
+
+.st-key-policy-main-area [class*="st-key-filter_chip_"] button p {
+    color: #1F1A19 !important;
+    -webkit-text-fill-color: #1F1A19 !important;
+    font-weight: 600 !important;
+}
+
+.st-key-policy-main-area [class*="st-key-filter_chip_"] button:hover {
+    border-color: #536B85 !important;
+}
+
+/* 선택된 칩: 회청 바탕 + 회청 테두리 */
+/* 학력 · 취업상태 · 특화분야: 선택 시 빨간색 */
+.st-key-policy-main-area [class*="st-key-filter_chip_"] button[kind="primary"] {
+    background: #FDECEB !important;
+    border: 1px solid #F4403D !important;
+}
+
+.st-key-policy-main-area [class*="st-key-filter_chip_"] button[kind="primary"] p {
+    color: #F4403D !important;
+    -webkit-text-fill-color: #F4403D !important;
+    font-weight: 700 !important;
+}
+
+/* 마감임박 체크 줄 */
+.st-key-policy-main-area .st-key-policy-deadline-box {
+    background: transparent !important;
+    padding: 3px 0 !important;
+}
+
+.st-key-policy-main-area .st-key-policy-deadline-box [data-testid="stCheckbox"] label p {
+    color: #1F1A19 !important;
+    -webkit-text-fill-color: #1F1A19 !important;
+}
+
+/* 내 조건 저장하기: 회청 알약 버튼 */
+.st-key-policy_save_condition button {
+    background: #536B85 !important;
+    border: none !important;
+    border-radius: 999px !important;
+    min-height: 50px !important;
+    box-shadow: none !important;
+}
+
+.st-key-policy_save_condition button p {
+    color: #FFFFFF !important;
+    -webkit-text-fill-color: #FFFFFF !important;
+    font-weight: 800 !important;
+}
+
+.st-key-policy_save_condition button:hover {
+    background: #455A71 !important;
+}
+
+/* 초기화: 흰 바탕 + 회청 테두리 */
+.st-key-policy_reset button {
+    background: #FFFFFF !important;
+    border: 1px solid #536B85 !important;
+    border-radius: 999px !important;
+    min-height: 50px !important;
+    box-shadow: none !important;
+}
+
+.st-key-policy_reset button p {
+    color: #536B85 !important;
+    -webkit-text-fill-color: #536B85 !important;
+    font-weight: 800 !important;
+}
+
+.st-key-policy_reset button:hover {
+    background: #EEF3F7 !important;
+}
+
+
+/* ===== 칸 모양 통일: 지역 · 혼인여부 · 생년월일 · 연소득 ===== */
+
+/* 1. 선택창 높이와 테두리 */
+.st-key-policy-main-area .st-key-policy-filter-panel
+[data-baseweb="select"] > div {
+    min-height: 42px !important;
+    height: 42px !important;
+    background: #FFFFFF !important;
+    border: 1px solid #E3E9EF !important;
+    border-radius: 8px !important;
+    box-shadow: none !important;
+}
+
+/* 2. 생년월일과 연소득: 바깥 상자에만 테두리 */
+.st-key-policy-main-area .st-key-policy-filter-panel
+[data-testid="stDateInput"] [data-baseweb="input"],
+
+.st-key-policy-main-area .st-key-policy-filter-panel
+[data-testid="stTextInput"] [data-baseweb="input"] {
+    height: 42px !important;
+    min-height: 42px !important;
+    background: #FFFFFF !important;
+    border: 1px solid #E3E9EF !important;
+    border-radius: 8px !important;
+    box-shadow: none !important;
+    outline: none !important;
+    overflow: hidden !important;
+}
+
+/* 3. 실제 입력칸의 중복 테두리 제거 */
+.st-key-policy-main-area .st-key-policy-filter-panel
+[data-testid="stTextInput"] input,
+
+.st-key-policy-main-area .st-key-policy-filter-panel
+[data-testid="stDateInput"] input {
+    height: 40px !important;
+    min-height: 40px !important;
+    background: transparent !important;
+    border: none !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    outline: none !important;
+}
+
+
+/* 4. 생년월일 입력 영역과 바깥 배경 흰색 통일 */
+
+/* 날짜 입력 영역을 감싸는 모든 부모 div */
+.st-key-policy-main-area .st-key-policy-filter-panel
+[data-testid="stDateInput"] div:has(
+    [role="group"][aria-label="생년월일"]
+) {
+    background-color: #FFFFFF !important;
+}
+
+/* yyyy-mm-dd 표시 영역 */
+.st-key-policy-main-area .st-key-policy-filter-panel
+[data-testid="stDateInput"]
+[role="group"][aria-label="생년월일"] {
+    background-color: #FFFFFF !important;
+}
+
+
+/* 연도·월·일 각각의 입력 부분 */
+.st-key-policy-main-area .st-key-policy-filter-panel
+[data-testid="stDateInput"] [role="spinbutton"] {
+    background: transparent !important;
+}
+
+/* 5. 달력 아이콘 영역만 연회색 + 정중앙 배치 */
+.st-key-policy-main-area .st-key-policy-filter-panel
+[data-testid="stDateInput"] button:has(svg) {
+    background: #F8F8F7 !important;
+    background-color: #F8F8F7 !important;
+
+    width: 42px !important;
+    min-width: 42px !important;
+    height: 100% !important;
+    min-height: 40px !important;
+
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+
+    padding: 0 !important;
+    margin: 0 !important;
+
+    border: none !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+}
+
+/* 달력 SVG 중앙 정렬 */
+.st-key-policy-main-area .st-key-policy-filter-panel
+[data-testid="stDateInput"] button:has(svg) svg {
+    display: block !important;
+    margin: auto !important;
+}
+
+/* 지역·혼인여부 화살표 영역 크기 통일 */
+.st-key-policy-main-area .st-key-policy-filter-panel
+[data-testid="stSelectbox"] button[aria-label="Open"] {
+    width: 40px !important;
+    min-width: 40px !important;
+    height: 40px !important;
+    min-height: 40px !important;
+
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+
+    background: #F8F8F7 !important;
+    border: none !important;
+    border-radius: 0 !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    box-shadow: none !important;
+}
+
+/* 화살표 아이콘 중앙 정렬 */
+.st-key-policy-main-area .st-key-policy-filter-panel
+[data-testid="stSelectbox"] button[aria-label="Open"] svg {
+    display: block !important;
+    margin: auto !important;
+}
+
+/* 6. 검색 조건 입력칸 테두리 통일 */
+
+/* 지역 · 혼인여부: 기본 상태 */
+.st-key-policy-main-area .st-key-policy-filter-panel
+[data-testid="stSelectbox"] [role="group"] {
+    border: 1px solid #DFE9F1 !important;
+    box-shadow: none !important;
+    outline: none !important;
+}
+
+/* 지역 · 혼인여부: 선택 중 */
+.st-key-policy-main-area .st-key-policy-filter-panel
+[data-testid="stSelectbox"] [role="group"]:focus-within {
+    border: 1px solid #536B85 !important;
+    box-shadow: none !important;
+    outline: none !important;
+}
+
+
+/* 생년월일: 기존 바깥 테두리 색상만 변경 */
+.st-key-policy-main-area .st-key-policy-filter-panel
+[data-testid="stDateInput"] div:focus-within {
+    border-color: #536B85 !important;
+}
+
+/* 생년월일: 연도·월·일 내부 포커스 선 제거 */
+.st-key-policy-main-area .st-key-policy-filter-panel
+[data-testid="stDateInput"] [role="group"],
+.st-key-policy-main-area .st-key-policy-filter-panel
+[data-testid="stDateInput"] [role="spinbutton"] {
+    border: none !important;
+    outline: none !important;
+    box-shadow: none !important;
+}
+
+
+/* 연소득: 기본 상태 */
+.st-key-policy-main-area .st-key-policy-filter-panel
+[data-testid="stTextInput"] [data-baseweb="input"],
+.st-key-policy-main-area .st-key-policy-filter-panel
+[data-testid="stTextInput"] [data-testid="stTextInputRootElement"] {
+    border: 1px solid #DFE9F1 !important;
+    box-shadow: none !important;
+    outline: none !important;
+}
+
+/* 연소득: 입력 중 */
+.st-key-policy-main-area .st-key-policy-filter-panel
+[data-testid="stTextInput"]:focus-within [data-baseweb="input"],
+.st-key-policy-main-area .st-key-policy-filter-panel
+[data-testid="stTextInput"]:focus-within [data-testid="stTextInputRootElement"] {
+    border-color: #536B85 !important;
+    box-shadow: none !important;
+    outline: none !important;
+}
+
+/* 연소득: 입력창 안쪽 중복 테두리 제거 */
+.st-key-policy-main-area .st-key-policy-filter-panel
+[data-testid="stTextInput"] input {
+    border: none !important;
+    outline: none !important;
+    box-shadow: none !important;
+}
+
+
+/* ===== 생년월일 · 연소득 마지막 디자인 정리 ===== */
+
+/* 1. 생년월일 기본 테두리: 연한 회청 */
+.st-key-policy-main-area .st-key-policy-filter-panel
+[data-testid="stDateInput"] div:has(
+    [role="group"][aria-label="생년월일"]
+) {
+    border-color: #DFE9F1 !important;
+}
+
+/* 생년월일 선택 중: 진한 회청 */
+.st-key-policy-main-area .st-key-policy-filter-panel
+[data-testid="stDateInput"] div:focus-within {
+    border-color: #536B85 !important;
+}
+
+/* 2. 연소득 입력칸 배경 흰색 */
+.st-key-policy-main-area .st-key-policy-income-row
+[data-testid="stTextInputRootElement"],
+.st-key-policy-main-area .st-key-policy-income-row
+[data-baseweb="input"],
+.st-key-policy-main-area .st-key-policy-income-row
+[data-testid="stTextInput"] input {
+    background: #FFFFFF !important;
+    background-color: #FFFFFF !important;
+}
+
+/* 3. 연소득의 Press Enter to apply 안내 숨기기 */
+.st-key-policy-income-row
+[data-testid="InputInstructions"] {
+    display: none !important;
+}
+
+
+/* 4. 연소득 제목 높이 및 여백 통일 */
+.st-key-policy-main-area .st-key-policy-filter-panel
+.filter-section-label {
+    height: auto !important;
+    min-height: 0 !important;
+
+    margin: 0 0 2px !important;
+    padding: 0 !important;
+
+    line-height: 20px !important;
+}
+
+/* 5. 지역 · 혼인여부 · 생년월일 · 연소득 높이 통일 */
+.st-key-policy-main-area .st-key-policy-filter-panel
+[data-baseweb="select"] > div,
+
+.st-key-policy-main-area .st-key-policy-filter-panel
+[data-testid="stDateInput"] [data-baseweb="input"],
+
+.st-key-policy-main-area .st-key-policy-filter-panel
+[data-testid="stTextInput"] [data-baseweb="input"] {
+    height: 42px !important;
+    min-height: 42px !important;
+    box-sizing: border-box !important;
+}
+
+/* AI 요약 펼침: 항목 이름 + 내용 표 형식 */
+.ai-section {
+    margin: 6px 0 4px;
+    color: #1F1A19;
+    font-size: 13px;
+    font-weight: 800;
+}
+
+.ai-row {
+    display: flex;
+    gap: 10px;
+    padding: 6px 0;
+    border-bottom: 1px solid #EEF1F4;
+    font-size: 12px;
+    line-height: 1.55;
+}
+
+.ai-label {
+    flex: 0 0 56px;
+    color: #536B85;
+    font-weight: 700;
+}
+
+.ai-value {
+    flex: 1;
+    color: #1F1A19;
+    word-break: keep-all;
 }
 
 </style>
@@ -980,15 +1618,10 @@ for key, value in DEFAULTS.items():
             else value
         )
 
-
-# ============================================================
 # Supabase에 저장한 나의 조건 자동 불러오기
-# ============================================================
-
 def sync_saved_policy_preferences():
     """
-    마이페이지에서 저장한 조건을
-    현재 맞춤정책 검색 필터에 적용한다.
+    마이페이지에서 저장한 조건을 현재 맞춤정책 검색 필터에 적용
 
     주의:
     - DB 조회만 수행한다.
@@ -1006,13 +1639,10 @@ def sync_saved_policy_preferences():
         "policy_preferences_synced_owner"
     )
 
-    # ----------------------------------------
     # 로그아웃 또는 다른 사용자 로그인
-    # ----------------------------------------
-
     if previous_user != current_user:
 
-        # 이전 계정의 필터를 유지하지 않는다.
+        # 이전 계정의 필터를 유지하지 않음
         for key, default_value in DEFAULTS.items():
 
             st.session_state[key] = (
@@ -1044,10 +1674,7 @@ def sync_saved_policy_preferences():
     if current_user is None:
         return
 
-    # ----------------------------------------
     # 저장된 사용자 조건 조회
-    # ----------------------------------------
-
     try:
         preferences = get_user_preferences()
 
@@ -1071,15 +1698,11 @@ def sync_saved_policy_preferences():
         "policy_preferences_synced_version"
     )
 
-    # 변경되지 않았다면 사용자가 검색 화면에서
-    # 일시적으로 수정한 필터를 그대로 유지
+    # 변경되지 않았다면 사용자가 검색 화면에서 일시적으로 수정한 필터를 그대로 유지
     if previous_version == version:
         return
 
-    # ----------------------------------------
     # DB 값을 기존 검색 페이지 세션 키로 변환
-    # ----------------------------------------
-
     saved_filters = preferences_to_search_filters(
         preferences
     )
@@ -1153,8 +1776,7 @@ def sync_saved_policy_preferences():
             if value in options
         ]
 
-        # '전체', '제한없음'과 다른 옵션이
-        # 동시에 선택되지 않도록 정리
+        # '전체', '제한없음'과 다른 옵션이 동시에 선택되지 않도록 정리
         if (
             default in valid_values
             and len(valid_values) > 1
@@ -1165,8 +1787,7 @@ def sync_saved_policy_preferences():
             valid_values or [default]
         )
 
-    # 기존에 실행했던 검색 조건은 초기화하여
-    # 새로운 저장 조건이 실제 검색에 반영되도록 한다.
+    # 기존에 실행했던 검색 조건은 초기화하여 새로운 저장 조건이 실제 검색에 반영되도록 함
     st.session_state.pop(
         "policy_submitted_filters",
         None,
@@ -1435,9 +2056,7 @@ def render_chip_group(
                         st.session_state[state_key] == option
                     )
 
-                label = (
-                    f"✓ {option}" if selected else option
-                )
+                label = option
 
                 with st.container(
                     key=f"filter_chip_{prefix}_{start + index}"
@@ -2217,14 +2836,12 @@ def save_conditions():
         st.session_state["filter_message"] = error
         return
 
-    # 기존 검색 페이지 상태는 유지한다.
-    # DB 저장이 성공한 뒤 최종 확정한다.
+    # 기존 검색 페이지 상태는 유지 - DB 저장이 성공한 뒤 최종 확정
     saved_filters = filters.copy()
 
     if is_logged_in():
         try:
-            # 기존 build_filters()의 키 이름을
-            # Supabase 저장 함수의 입력 형식으로 변환
+            # 기존 build_filters()의 키 이름을 Supabase 저장 함수의 입력 형식으로 변환
             values = {
                 "region": filters["region"],
                 "birthdate": filters["birthdate"],
@@ -2239,8 +2856,7 @@ def save_conditions():
 
             result = save_user_preferences(values)
 
-            # 이번에 저장한 버전을 동기화 기록에 반영
-            # 현재 화면의 입력값을 불필요하게 덮어쓰지 않음
+            # 이번에 저장한 버전을 동기화 기록에 반영 - 현재 화면의 입력값을 불필요하게 덮어쓰지 않음
             user_id = get_current_user_id()
 
             st.session_state[
@@ -2316,210 +2932,495 @@ def update_scrap(policy_id):
             "Supabase 연결을 확인해 주세요."
         )
 
+# Summary Agent가 Supabase에 저장한 결과 조회
 
-# 14. 정책 카드
+@st.cache_data(ttl=300, show_spinner=False)
+def load_policy_ai_summary(policy_id):
+    """
+    policies.summary 조회.
+
+    카드와 상세정보가 같은 데이터를 사용한다.
+    5분간 조회 결과를 캐시하여 반복 호출을 줄인다.
+
+    읽기 전용이므로 요약을 새로 생성하거나
+    DB에 저장하지 않는다.
+    """
+
+    if not policy_id:
+        return {}
+
+    from src.supabase_client import get_supabase
+
+    try:
+        response = (
+            get_supabase()
+            .table("policies")
+            .select("summary")
+            .eq("policy_id", str(policy_id))
+            .limit(1)
+            .execute()
+        )
+
+        rows = response.data or []
+
+        if not rows:
+            return {}
+
+        summary = rows[0].get("summary") or {}
+
+        # Supabase 컬럼이 text로 저장된 JSON인 경우도 처리
+        if isinstance(summary, str):
+            try:
+                summary = json.loads(summary)
+            except (ValueError, TypeError):
+                return {}
+
+        return summary if isinstance(summary, dict) else {}
+
+    except Exception:
+        # 요약 조회에 실패하더라도 기존 정책 카드와 상세정보는 정상 표시
+        return {}
+
+def summary_display_text(value):
+    """문자열 외 데이터가 그대로 JSON으로 출력되지 않도록 한다."""
+
+    if value is None:
+        return ""
+
+    if isinstance(value, str):
+        return value.strip()
+
+    if isinstance(value, (list, tuple)):
+        return ", ".join(
+            str(item).strip()
+            for item in value
+            if item is not None and str(item).strip()
+        )
+
+    if isinstance(value, dict):
+        return ", ".join(
+            f"{key}: {summary_display_text(item)}"
+            for key, item in value.items()
+            if summary_display_text(item)
+        )
+
+    return str(value).strip()
+
+
+# 14. 정책 카드 (간결형 2버튼 레이아웃)
+def policy_source_url(data):
+    """정책 레코드에 존재하는 공식 원문 URL만 사용한다."""
+    fields = (
+        "source_url", "original_url", "official_url", "policy_url",
+        "detail_url", "reference_url", "source_link", "detail_link",
+        "policy_link", "url", "link", "application_url", "apply_url",
+        "사이트링크", "참고사이트", "원문URL", "원문링크", "상세URL",
+    )
+    for key in fields:
+        value = safe_url(data.get(key))
+        if value:
+            return value
+    return None
+
+def card_period_and_badge(data):
+    """카드 배지(5가지)와 신청기간 문구. 수집 에이전트가 정리한 apply_type 과 신청 시작·마감일로 계산한다.
+    배지: 마감 / 상시 / D-N(당일 D-DAY) / 예정 / 확인필요"""
+    kind = text_value(data.get("apply_type")) or None
+    start = text_value(data.get("application_start"))[:10] or None
+    end = text_value(data.get("application_end"))[:10] or None
+    today_text = date.today().isoformat()
+
+    if kind == "마감" or (end and end < today_text):
+        badge = "마감"
+    elif kind == "상시":
+        badge = "상시"
+    elif kind == "예정" or (start and start > today_text):
+        badge = "예정"
+    elif end:
+        try:
+            days = (date.fromisoformat(end) - date.today()).days
+            badge = "D-DAY" if days == 0 else f"D-{days}"
+        except ValueError:
+            badge = "확인필요"
+    elif kind == "기간":
+        badge = "상시"                      # 시작일만 있고 마감일 없이 접수 중
+    else:
+        badge = "확인필요"                  # 운영중(운영기간만 있음) 포함
+
+    dot = lambda value: value.replace("-", ".")
+    if kind == "상시":
+        label = "상시"
+    elif end:
+        label = f"~ {dot(end)}"
+    elif start:
+        label = f"{dot(start)} ~"
+    elif kind == "예정":
+        label = "모집 예정"
+    elif kind == "운영중":
+        label = "운영 중 · 공고 확인"
+    elif kind == "마감":
+        label = "마감"
+    else:
+        label = "공고 확인 필요"
+    return badge, label
+
+
 def show_policy_card(policy, card_key):
     data = policy.to_dict()
-
-    policy_id = text_value(
-        data.get("policy_id")
-    )
-
-    name = text_value(
-        data.get("policy_name"),
-        "정책명 확인 필요",
-    )
-
-    category = text_value(
-        data.get("category"),
-        "분야 미확인",
-    )
-
-    support = text_value(
-        data.get("support_content"),
-        "지원 내용 확인 필요",
-    )
-
-    status = text_value(
-        data.get("신청 상태"),
-        "확인 필요",
-    )
-
-    period = text_value(
-        data.get("application_period_text"),
-        "공식 공고 확인 필요",
-    )
-
+    policy_id = text_value(data.get("policy_id"))
+    name = text_value(data.get("policy_name"), "정책명 확인 필요")
+    category = text_value(data.get("category"), "분야 미확인")
+    support = text_value(data.get("support_content"), "지원 내용 확인 필요")
+    status = text_value(data.get("신청 상태"), "확인 필요")
+    period = text_value(data.get("application_period_text"), "공식 공고 확인 필요")
     deadline = data.get("_deadline")
 
-    if status == "모집 중":
+    # 배지·신청기간: 수집 에이전트가 정리한 신청 유형(apply_type)과 날짜로 계산
+    status_name, period_label = card_period_and_badge(data)
+
+    if status_name in ("상시", "D-DAY") or re.fullmatch(r"D-\d+", status_name):
         status_class = "status-open"
-        status_name = (
-            "상시" if "상시" in period
-            else "접수 중"
-        )
-
-    elif status == "모집 예정":
-        status_class = "status-soon"
-        status_name = "예정"
-
-    elif status in ["모집 종료", "마감", "종료"]:
+    elif status_name == "마감":
         status_class = "status-close"
-        status_name = "종료"
-
     else:
         status_class = "status-soon"
-        status_name = "확인 필요"
 
-    with st.container(
-        key=f"policy_card_{card_key}",
-        border=False,
-    ):
+    saved_summary = load_policy_ai_summary(policy_id)
+    one_liner = summary_display_text(saved_summary.get("한줄요약"))
+    # 요약이 없다면 원문 일부만 미리보기로 사용 (AI 생성으로 표시하지 않음)
+    preview = one_liner or support
+    # HTML 기호(&amp; &middot; 등)를 원래 글자로, 목록 기호(- ▪ ○ • ※ 등)는 지우기
+    name = unescape(unescape(name))
+    preview = unescape(unescape(preview))
+    preview = re.sub(r"(^|\s)(?:[-*▪▫■□◆◇●○◦•※▶▷►]+\s*)+", " ", preview)
+    preview = re.sub(r"\s+", " ", preview).strip()
+    if len(preview) > 100:
+        preview = preview[:100].rstrip() + "…"
 
-        status_col, scrap_col = st.columns(
-            [2, 1.1],
-            vertical_alignment="center",
-        )
+    source_url = policy_source_url(data)
 
+    # 기존 관심 분야 아이콘을 정책 카드에서도 사용
+    category_icon = interest_icon_key(category)
+    category_icon_url = interest_icon_uri(
+        INTEREST_ICON_PATHS[category_icon],
+        "#536B85",
+    )
+
+    with st.container(key=f"policy_card_{card_key}", border=False):
+        # 상단: 모집 상태 + 분야 + 북마크
+        status_col, scrap_col = st.columns([4, 1], vertical_alignment="center")
         with status_col:
-            st.html(f"""
-            <span class="policy-status {status_class}">
-                {escape(status_name)}
-            </span>
-            """)
-
+            st.html(
+                f'<div class="compact-meta">'
+                f'<span class="compact-status {status_class}">{escape(status_name)}</span>'
+                f'<span class="compact-category" title="{escape(category, quote=True)}">'
+                f'<img src="{category_icon_url}" alt="{escape(category, quote=True)}">'
+                f'</span>'
+                f'</div>'
+            )
         with scrap_col:
             if policy_id:
-                hashed = hashlib.sha256(
-                    policy_id.encode("utf-8")
-                ).hexdigest()[:20]
-
+                hashed = hashlib.sha256(policy_id.encode("utf-8")).hexdigest()[:20]
                 saved_ids = set(get_selected_ids())
-
-                is_saved = policy_id in saved_ids
-
-                with st.container(
-                    key=f"policy_scrap_{card_key}"
-                ):
+                with st.container(key=f"policy_scrap_{card_key}"):
                     st.button(
                         "북마크",
                         key=f"policy_bookmark_{hashed}",
-                        type=(
-                            "primary" if is_saved
-                            else "secondary"
-                        ),
+                        type="primary" if policy_id in saved_ids else "secondary",
                         disabled=not is_logged_in(),
                         on_click=update_scrap,
                         args=(policy_id,),
+                        help="관심 정책 저장" if is_logged_in() else "로그인이 필요합니다",
                     )
 
-        st.html(f"""
-        <div class="policy-card-tags">
-            <span class="policy-tag">
-                {escape(category)}
-            </span>
-        </div>
-        """)
+        st.html(f'<div class="compact-policy-title">{escape(name)}</div>')
+        st.html(f'<div class="compact-policy-desc">{escape(preview)}</div>')
+        st.html(
+            f'<div class="compact-policy-period">신청기간 '
+            f'<span>{escape(period_label)}</span></div>'
+        )
 
-        st.html(f"""
-        <div class="policy-card-title">
-            {escape(name)}
-        </div>
-        """)
+        # 하단 2개 버튼: 카드 내부 AI 요약 펼치기 / 공식 원문 링크
+        # 정책 ID 기준으로 상태를 유지하므로 정렬/더보기에도 안정적으로 동작
+        # 모든 정책 카드가 하나의 열림 상태를 공유
+        ai_panel_id = str(policy_id or card_key)
+        ai_open = (
+            st.session_state.get("policy_open_ai_card") == ai_panel_id
+        )
 
-        preview = support[:100]
-
-        if len(support) > 100:
-            preview += "..."
-
-        st.html(f"""
-        <div class="policy-card-summary">
-            {escape(preview)}
-        </div>
-        """)
-
-        if isinstance(deadline, date):
-            period_label = f"~ {deadline.isoformat()}"
-        elif "상시" in period:
-            period_label = "상시"
-        else:
-            period_label = (
-                period[:22] + "..."
-                if len(period) > 22
-                else period
-            )
-
-        st.html(f"""
-        <div class="policy-period">
-            신청기간
-            <span>{escape(period_label)}</span>
-        </div>
-        """)
-
-        with st.expander("정책 상세정보"):
-            st.markdown("**지원 내용**")
-            st.write(support)
-
-            st.markdown("**지원 자격**")
-            st.write(
-                text_value(
-                    data.get("eligibility_text"),
-                    "공식 공고 확인 필요",
-                )
-            )
-
-            st.markdown("**신청 기간**")
-            st.write(period)
-
-            st.caption(
-                f"연령: {data.get('연령 검토', '미확인')} · "
-                f"지역: {data.get('지역 검토', '미확인')}"
-            )
-
-            for field in [
-                "취업 정보",
-                "특화 정보",
-                "연소득 검토",
-            ]:
-                value = data.get(field)
-
-                if value and value != "선택 안 함":
-                    st.caption(f"{field}: {value}")
-
-            official_url = safe_url(
-                data.get("source_url")
-            )
-
-            if official_url:
-                st.link_button(
-                    "공식 공고 보기",
-                    official_url,
+        ai_col, original_col = st.columns(2, gap="small")
+        with ai_col:
+            with st.container(key=f"policy_compact_ai_{card_key}"):
+                if st.button(
+                    "AI 요약 ▲" if ai_open else "AI 요약 ▼",
+                    key=f"summary_button_{card_key}",
                     use_container_width=True,
-                )
-
-        with st.container(
-            key=f"policy_detail_btn_{card_key}"
-        ):
-            if st.button(
-                "▤ AI 요약 / 원문",
-                key=f"summary_button_{card_key}",
-                use_container_width=True,
-            ):
-                if policy_id:
-                    st.session_state[
-                        "selected_summary_policy_id"
-                    ] = policy_id
-
-                    st.switch_page(
-                        "pages/3_AI정책요약.py"
+                ):
+                    st.session_state["policy_open_ai_card"] = (
+                        None if ai_open else ai_panel_id
                     )
+                    st.rerun()
+
+        with original_col:
+            with st.container(key=f"policy_compact_source_{card_key}"):
+                if source_url:
+                    st.link_button("원문", source_url, use_container_width=True)
                 else:
-                    st.warning(
-                        "정책 식별정보를 확인할 수 없습니다."
+                    st.button(
+                        "원문 없음", key=f"no_source_{card_key}",
+                        disabled=True, use_container_width=True,
+                        help="정책 데이터에 공식 원문 주소가 없습니다.",
                     )
 
-# 15. 기존 공통 상단바
-render_navbar()
+        # 버튼 아래에서만 펼쳐진다 - 별도 페이지로 이동하지 않음
+        if st.session_state.get("policy_open_ai_card") == ai_panel_id:
+
+            # 저장된 요약이 없을 때만 Summary Agent 실행
+            if policy_id and not saved_summary.get("지원내용"):
+                from src.agents_gayeong.summary_agent import summarize_detail
+
+                with st.spinner("AI가 정책 내용을 요약하고 있어요..."):
+                    result = summarize_detail(policy_id)
+
+                if result.get("status") == "success":
+                    saved_summary = result["data"]["summary"] or {}
+                    load_policy_ai_summary.clear()
+                else:
+                    st.warning("AI 요약을 생성하지 못했습니다.")
+
+            with st.container(key=f"policy_ai_panel_{card_key}", border=False):
+                support_summary = saved_summary.get("지원내용") or {}
+                qualification_summary = saved_summary.get("지원자격") or {}
+                if not isinstance(support_summary, dict):
+                    support_summary = {}
+                if not isinstance(qualification_summary, dict):
+                    qualification_summary = {}
+
+                def clean(value, limit):
+                    value = unescape(unescape(summary_display_text(value)))
+                    value = re.sub(r"(^|\s)(?:[-*▪▫■□◆◇●○◦•※▶▷►]+\s*)+", " ", value)
+                    value = re.sub(r"\s+", " ", value).strip()
+                    return value[:limit].rstrip() + ("…" if len(value) > limit else "")
+
+                def rows(items):
+                    return "".join(
+                        f'<div class="ai-row"><span class="ai-label">{escape(label)}</span>'
+                        f'<span class="ai-value">{escape(value or "공고 확인 필요")}</span></div>'
+                        for label, value in items
+                    )
+
+                target = clean(support_summary.get("대상"), 200)
+                content = clean(support_summary.get("내용"), 200)
+                if not content and support != "지원 내용 확인 필요":
+                    content = clean(support, 200)
+
+                st.html(
+                    '<div class="ai-section">지원내용</div>'
+                    + rows([("대상", target), ("내용", content)])
+                    + '<div class="ai-section">지원자격</div>'
+                    + rows([(label, clean(qualification_summary.get(label), 160))
+                            for label in ("연령", "혼인여부", "거주지역", "소득", "취업상태")])
+                )
+                st.caption("AI 요약은 참고 정보입니다. 지원 조건은 공식 원문에서 최종 확인해 주세요.")
+
+def agent_results_to_dataframe(agent_items, sort_option):
+    """
+    Matching Agent 결과를 기존 정책 카드에 전달한다.
+
+    정책 선택 및 자격 판정:
+        Matching Agent 결과만 사용
+
+    get_policies():
+        정책 카드에 표시할 텍스트와 URL 조회용
+
+    기존 search_policies()는 사용하지 않는다.
+    """
+
+    if not agent_items:
+        return pd.DataFrame()
+
+    raw = get_policies()
+
+    if isinstance(raw, pd.DataFrame):
+        raw = raw.to_dict(orient="records")
+
+    policy_lookup = {
+        str(policy.get("policy_id")): policy
+        for policy in (raw or [])
+        if policy.get("policy_id") is not None
+    }
+
+    today = date.today()
+    rows = []
+
+    for position, item in enumerate(agent_items):
+
+        if not isinstance(item, dict):
+            continue
+
+        judgement = str(
+            item.get("judgement") or ""
+        ).replace(" ", "")
+
+        if judgement not in ("충족", "확인필요"):
+            continue
+
+        policy_id = item.get("policy_id")
+
+        if policy_id is None:
+            continue
+
+        policy_id = str(policy_id)
+
+        original = policy_lookup.get(policy_id)
+
+        if original is None:
+            # Agent에서 검색했지만 카드 데이터가 없는 경우 - 임의의 정책 정보를 만들지 않음
+            continue
+
+        policy = original.copy()
+
+        # 카드 디자인이 사용하는 신청 상태 계산
+        try:
+            status_review = review_application_status(
+                policy,
+                today=today,
+            )
+
+            apply_status = status_review.get(
+                "status", "확인 필요"
+            )
+
+            apply_badge = status_review.get(
+                "badge", "확인필요"
+            )
+
+        except Exception:
+            apply_status = "확인 필요"
+
+        deadline = get_deadline(policy)
+        published = get_published_date(policy)
+
+        policy["신청 상태"] = apply_status
+        policy["신청 배지"] = apply_badge
+        policy["_deadline"] = deadline
+        policy["_published"] = published
+
+        # 자격 판정과 사유는 Agent 결과를 그대로 사용
+        policy["_agent_match"] = item
+        policy["_agent_priority"] = (
+            0 if judgement == "충족" else 1
+        )
+        policy["_agent_order"] = position
+
+        policy["_latest_rank"] = (
+            -published.toordinal()
+            if isinstance(published, date)
+            else float("inf")
+        )
+
+        policy["_deadline_rank"] = (
+            deadline.toordinal()
+            if (
+                isinstance(deadline, date)
+                and deadline >= today
+            )
+            else float("inf")
+        )
+
+        rows.append(policy)
+
+    if not rows:
+        return pd.DataFrame()
+
+    df = pd.DataFrame(rows)
+
+    # 중복 정책 제거
+    df = df.drop_duplicates(
+        subset=["policy_id"],
+        keep="first",
+    )
+
+    # 사용자 정렬 기준 유지 - 판정 결과는 충족 → 확인필요 순서
+    if sort_option == "마감임박순":
+        sort_columns = [
+            "_agent_priority",
+            "_deadline_rank",
+            "_agent_order",
+        ]
+
+    elif sort_option == "최신순":
+        sort_columns = [
+            "_agent_priority",
+            "_latest_rank",
+            "_agent_order",
+        ]
+
+    else:
+        # 관련도순: Matching Agent 반환 순서 우선
+        sort_columns = [
+            "_agent_priority",
+            "_agent_order",
+        ]
+
+    df = df.sort_values(
+        sort_columns,
+        kind="stable",
+    )
+
+    return df.reset_index(drop=True)
+
+# 14-1. 메인 화면과 같은 배경 · 너비 · 상단바 위치
+st.html("""
+<style>
+html body .stApp {
+    background: #FFFFFF !important;
+}
+
+html body .stApp .block-container {
+    max-width: 100% !important;
+    padding-left: 8vw !important;
+    padding-right: 8vw !important;
+    padding-top: 82px !important;
+}
+
+[data-testid="stElementContainer"]:has(style),
+.element-container:has(style) {
+    display: none !important;
+}
+
+/* 상단바를 화면 맨 위에 고정 */
+.st-key-policy-original-navbar {
+    position: fixed !important;
+    top: 0 !important;
+    left: 8vw !important;
+    right: auto !important;
+    width: 84vw !important;
+    max-width: 84vw !important;
+    box-sizing: border-box !important;
+    z-index: 100000 !important;
+    background: #FFFFFF !important;
+}
+
+/* AI 요약 펼침: 테두리 대신 연한 회색 배경 */
+[class*="st-key-policy_ai_panel_"] {
+    background: #F8F8F7 !important;
+    border-radius: 10px !important;
+    padding: 10px 12px !important;
+}
+
+/* 마지막 줄은 밑줄 없이 */
+[class*="st-key-policy_ai_panel_"] .ai-row:last-child {
+    border-bottom: none;
+}
+
+</style>
+""")
+
+
+# 15. 기존 공통 상단바 (JS로 화면 맨 위에 고정)
+with st.container(key="policy-original-navbar"):
+    render_navbar()
 
 # 16. 메인 페이지
 with st.container(key="policy-main-area"):
@@ -2533,15 +3434,72 @@ with st.container(key="policy-main-area"):
     </div>
     """)
 
-    # 17. 관심 분야
-    ICONS = {
-        "전체": "▱",
-        "일자리": "♧",
-        "주거": "⌂",
-        "교육·자립훈련": "◇",
-        "금융·복지·문화": "♡",
-        "참여·기타": "♧",
+    # 17. 관심 분야 (마이페이지와 같은 선형 아이콘)
+    INTEREST_ICON_PATHS = {
+        "all": '<rect x="3" y="3" width="7" height="7" rx="1.5"></rect>'
+               '<rect x="14" y="3" width="7" height="7" rx="1.5"></rect>'
+               '<rect x="3" y="14" width="7" height="7" rx="1.5"></rect>'
+               '<rect x="14" y="14" width="7" height="7" rx="1.5"></rect>',
+        "work": '<rect x="2" y="7" width="20" height="14" rx="2"></rect>'
+                '<path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"></path>',
+        "house": '<path d="M3 10l9-7 9 7v10a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"></path>',
+        "edu": '<path d="M22 10L12 5 2 10l10 5 10-5z"></path>'
+               '<path d="M6 12v5c3 3 9 3 12 0v-5"></path>',
+        "won": '<circle cx="12" cy="12" r="9"></circle>'
+               '<path d="M7.5 8.5l1.8 7 2.7-6 2.7 6 1.8-7M6.8 11.5h10.4"></path>',
+        "people": '<circle cx="9" cy="7" r="4"></circle>'
+                  '<path d="M3 21v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2"></path>'
+                  '<path d="M16 3.1a4 4 0 0 1 0 7.8"></path>'
+                  '<path d="M21 21v-2a4 4 0 0 0-3-3.9"></path>',
     }
+
+    def interest_icon_key(name):
+        """분야 이름으로 아이콘 고르기 (마이페이지 category_icon 과 같은 기준)"""
+        if name == "전체":
+            return "all"
+        if "일자리" in name:
+            return "work"
+        if "주거" in name:
+            return "house"
+        if "교육" in name:
+            return "edu"
+        if any(word in name for word in ("금융", "복지", "문화")):
+            return "won"
+        return "people"
+
+    def interest_icon_uri(paths, color):
+        svg = (
+            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" '
+            f'fill="none" stroke="{color}" stroke-width="1.8" '
+            'stroke-linecap="round" stroke-linejoin="round">'
+            f'{paths}</svg>'
+        )
+        return "data:image/svg+xml;base64," + base64.b64encode(
+            svg.encode("utf-8")
+        ).decode("ascii")
+
+    # 버튼마다 아이콘 그림을 CSS 로 붙인다 (선택 전 536B85, 선택 후 F4403D)
+    icon_css = [
+        '[class*="st-key-interest_box_"] button {'
+        ' flex-direction: column !important; gap: 6px !important; }',
+        '[class*="st-key-interest_box_"] button::before {'
+        ' content: ""; display: block; width: 26px; height: 26px;'
+        ' margin: 0 auto; background-size: contain;'
+        ' background-repeat: no-repeat; background-position: center; }',
+    ]
+
+    for index, interest in enumerate(INTERESTS):
+        paths = INTEREST_ICON_PATHS[interest_icon_key(interest)]
+        icon_css.append(
+            f'.st-key-interest_box_{index} button::before '
+            f'{{ background-image: url("{interest_icon_uri(paths, "#536B85")}"); }}'
+        )
+        icon_css.append(
+            f'.st-key-interest_box_{index} button[kind="primary"]::before '
+            f'{{ background-image: url("{interest_icon_uri(paths, "#F4403D")}"); }}'
+        )
+
+    st.html("<style>" + "".join(icon_css) + "</style>")
 
     selected_interests = normalize_interests(
         st.session_state["policy_interest"]
@@ -2558,16 +3516,11 @@ with st.container(key="policy-main-area"):
                 interest in selected_interests
             )
 
-            label = (
-                f"{ICONS.get(interest, '◇')}\n"
-                f"{interest}"
-            )
-
             with st.container(
                 key=f"interest_box_{index}"
             ):
                 st.button(
-                    label,
+                    interest,
                     key=f"select_interest_{index}",
                     type=(
                         "primary" if selected
@@ -2732,7 +3685,7 @@ with st.container(key="policy-main-area"):
                 key="policy-deadline-box"
             ):
                 st.checkbox(
-                    "마감임박 (접수 중인 정책만 보기)",
+                    "마감 제외 (접수 중인 정책만 보기)",
                     key="policy_exclude_closed",
                     help=(
                         "모집 종료로 확인된 정책을 제외합니다. "
@@ -2778,33 +3731,23 @@ with st.container(key="policy-main-area"):
         else:
             st.warning(message)
 
-    # 19. 키워드 검색
-    search_col, icon_col = st.columns(
-        [10, 1],
-        gap="small",
-        vertical_alignment="bottom",
-    )
 
-    with search_col:
-        with st.container(
-            key="policy_search_box"
-        ):
-            st.text_input(
-                "정책명 또는 키워드",
-                key="policy_search_text",
-                placeholder="정책명, 키워드로 검색해보세요.",
-                label_visibility="collapsed",
-            )
+    # 19. 키워드 검색 - 검색창 안에 돋보기 배치
+    with st.container(key="policy_search_combined"):
 
-    with icon_col:
-        with st.container(
-            key="policy_search_icon"
-        ):
-            search_clicked = st.button(
-                "⌕",
-                key="policy_search_button",
-                use_container_width=True,
-            )
+        st.text_input(
+            "정책명 또는 키워드",
+            key="policy_search_text",
+            placeholder="정책명, 키워드로 검색해보세요.",
+            label_visibility="collapsed",
+        )
+
+        search_clicked = st.button(
+            ":material/search:",
+            key="policy_search_button",
+            help="정책 검색",
+        )
+
 
     # 20. 검색 결과 헤더 / 정렬
     result_col, sort_col = st.columns(
@@ -2818,68 +3761,161 @@ with st.container(key="policy-main-area"):
             "정렬기준",
             SORT_OPTIONS,
             key="policy_sort",
+            label_visibility="collapsed",
         )
 
-    # 21. 검색 실행
+    # 21. 검색 실행 - Orchestrator + Matching Agent
+
+    # 검색 버튼을 클릭한 경우에만 새 입력값 확정
     if search_clicked:
-        filters, filter_error = build_filters()
+        submitted, filter_error = build_filters()
 
         if filter_error:
             st.warning(filter_error)
-            st.session_state.pop(
-                "policy_submitted_filters",
-                None,
-            )
+
         else:
             st.session_state[
                 "policy_submitted_filters"
-            ] = filters.copy()
+            ] = submitted.copy()
 
             st.session_state[
                 "policy_visible_count"
             ] = 12
 
-    filters = st.session_state.get(
+    # 첫 방문 또는 저장 조건 자동 불러오기 시 현재 화면의 입력 조건으로 최초 검색
+    submitted_filters = st.session_state.get(
         "policy_submitted_filters"
     )
 
+    if not isinstance(submitted_filters, dict):
+        submitted_filters, filter_error = build_filters()
+
+        if filter_error:
+            submitted_filters = None
+            st.warning(filter_error)
+
+        else:
+            st.session_state[
+                "policy_submitted_filters"
+            ] = submitted_filters.copy()
+
+    # 정렬은 Agent 재실행 없이 화면에서만 반영
+    sort_option = st.session_state["policy_sort"]
+
+    # 정렬을 제외한 검색 입력값으로 캐시 키 생성
+    matching_signature = None
+
+    if submitted_filters is not None:
+        matching_input = submitted_filters.copy()
+        matching_input.pop("sort", None)
+
+        matching_signature = hashlib.sha256(
+            json.dumps(
+                {
+                    "filters": matching_input,
+                    "owner": st.session_state.get(
+                        "cu_user_id"
+                    ),
+                },
+                ensure_ascii=False,
+                sort_keys=True,
+                default=str,
+            ).encode("utf-8")
+        ).hexdigest()
+
+    matching_cache = st.session_state.get(
+        "policy_orchestrator_search_cache"
+    )
+
+    # 사용자 / 검색 조건이 달라진 경우에만 재실행
+    needs_search = (
+        submitted_filters is not None
+        and (
+            not isinstance(matching_cache, dict)
+            or matching_cache.get("signature")
+            != matching_signature
+        )
+    )
+
+    if needs_search:
+        with st.spinner(
+            "AI Agent가 정책을 검색하고 조건을 확인하고 있어요..."
+        ):
+            try:
+                current_user_id = get_current_user_id()
+
+                response = run_ai_policy_search(
+                    submitted_filters,
+                    user_id=current_user_id,
+                )
+
+                status = response.get(
+                    "status", "failed"
+                )
+
+                if status == "failed":
+                    raise RuntimeError(
+                        response.get("message")
+                        or "Orchestrator 검색 실패"
+                    )
+
+                data = response.get("data") or {}
+
+                matching_cache = {
+                    "signature": matching_signature,
+                    "status": status,
+                    "results": data.get("results") or [],
+                    "message": response.get("message") or "",
+                }
+
+                st.session_state[
+                    "policy_orchestrator_search_cache"
+                ] = matching_cache
+
+            except Exception as error:
+                matching_cache = {
+                    "signature": matching_signature,
+                    "status": "failed",
+                    "results": [],
+                    "message": str(error),
+                }
+
+                st.session_state[
+                    "policy_orchestrator_search_cache"
+                ] = matching_cache
+
+    # Orchestrator 결과만으로 정책 카드 목록 생성
+    result_df = pd.DataFrame()
     filter_error = None
 
-    if not isinstance(filters, dict):
-        filters, filter_error = build_filters()
+    if submitted_filters is not None:
 
-    if filters is not None:
-        filters = filters.copy()
-        filters["sort"] = st.session_state[
-            "policy_sort"
-        ]
+        if (
+            isinstance(matching_cache, dict)
+            and matching_cache.get("signature")
+            == matching_signature
+        ):
+            if matching_cache.get("status") == "failed":
+                st.error(
+                    "Agent 검색에 실패했습니다. "
+                    + matching_cache.get("message", "")
+                )
 
-        try:
-            result_df, diagnostics = search_policies(
-                filters
-            )
-        except Exception as error:
-            st.error(
-                "정책 데이터를 불러오지 못했습니다. "
-                "DB 연결과 데이터 구조를 확인해 주세요."
-            )
-            st.caption(str(error))
+            else:
+                try:
+                    result_df = agent_results_to_dataframe(
+                        matching_cache.get("results") or [],
+                        sort_option,
+                    )
 
-            result_df = pd.DataFrame()
-            diagnostics = {
-                "db_total": 0,
-                "keyword_total": 0,
-                "field_total": 0,
-                "final_total": 0,
-            }
-    else:
-        result_df = pd.DataFrame()
-        diagnostics = {
-            "db_total": 0,
-            "keyword_total": 0,
-            "field_total": 0,
-            "final_total": 0,
-        }
+                except Exception as error:
+                    st.error(
+                        "Agent 검색 결과를 카드로 표시하지 "
+                        f"못했습니다: {error}"
+                    )
+
+    # 결과 헤더·기존 정책 카드·북마크·더보기는 아래 원본 코드를 그대로 사용
+
 
     with result_col:
         st.html(f"""
@@ -2991,3 +4027,5 @@ with st.container(key="policy-main-area"):
         "정책별 최종 신청 자격과 모집 일정은 "
         "공식 공고를 확인해 주세요."
     )
+
+

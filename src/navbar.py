@@ -158,7 +158,7 @@ STYLE = """
 /* 상단 네비게이션 */
 
 .st-key-cu_nav {
-    background: #FAF9F6 !important;
+    background: #FFFFFF !important;
     border-bottom: 1px solid #ECEAE7 !important;
     padding: 8px 5px !important;
     margin-bottom: 18px !important;
@@ -477,8 +477,8 @@ section[role="dialog"]
 
 .st-key-cu_tab_id button[kind="primary"] p,
 .st-key-cu_tab_password button[kind="primary"] p {
-    color: #DE1018 !important;
-    -webkit-text-fill-color: #DE1018 !important;
+    color: #F4403D !important;
+    -webkit-text-fill-color: #F4403D !important;
 }
 
 .st-key-cu_tab_id button:hover,
@@ -502,7 +502,7 @@ section[role="dialog"]
 
 .cu-method-pill {
     background: #FFE2E6;
-    color: #D81722;
+    color: #F4403D;
     padding: 6px 13px;
     border-radius: 99px;
     font-size: 13px;
@@ -654,7 +654,7 @@ div[data-testid="stDialog"]
 }
 
 .st-key-cu_recovery_submit button:hover {
-    background: #D71920 !important;
+    background: #F4403D !important;
 }
 
 .st-key-cu_recovery_back button {
@@ -814,7 +814,7 @@ div[data-testid="stDialog"]
 }
 
 .st-key-cu_login_submit button:hover {
-    background: #D71920 !important;
+    background: #F4403D !important;
 }
 
 /* 모바일 */
@@ -850,6 +850,61 @@ div[data-testid="stDialog"]
         padding: 5px 14px 18px !important;
     }
 }
+
+
+/* 이메일 로그인 제목 */
+div[data-testid="stDialog"] h3 {
+    color: #222222 !important;
+    -webkit-text-fill-color: #222222 !important;
+    opacity: 1 !important;
+}
+
+/* 이메일, 비밀번호 라벨 */
+div[data-testid="stDialog"]
+[data-testid="stWidgetLabel"],
+div[data-testid="stDialog"]
+[data-testid="stWidgetLabel"] p,
+div[data-testid="stDialog"]
+[data-testid="stTextInput"] label,
+div[data-testid="stDialog"]
+[data-testid="stTextInput"] label p {
+    color: #222222 !important;
+    -webkit-text-fill-color: #222222 !important;
+    opacity: 1 !important;
+}
+
+/* 다른 로그인 방식 버튼 - 기본 상태 */
+div[data-testid="stDialog"]
+.st-key-cu_login_back_button button {
+    background-color: #151820 !important;
+    border: 1px solid #343741 !important;
+    box-shadow: none !important;
+}
+
+/* 다른 로그인 방식 버튼 - 마우스 올렸을 때 */
+div[data-testid="stDialog"]
+.st-key-cu_login_back_button button:hover,
+div[data-testid="stDialog"]
+.st-key-cu_login_back_button button:focus,
+div[data-testid="stDialog"]
+.st-key-cu_login_back_button button:active {
+    background-color: #151820 !important;
+    border-color: #343741 !important;
+    box-shadow: none !important;
+}
+
+/* 버튼 글씨 색상 고정 */
+div[data-testid="stDialog"]
+.st-key-cu_login_back_button button p,
+div[data-testid="stDialog"]
+.st-key-cu_login_back_button button:hover p,
+div[data-testid="stDialog"]
+.st-key-cu_login_back_button button:focus p {
+    color: #FFFFFF !important;
+    -webkit-text-fill-color: #FFFFFF !important;
+    opacity: 1 !important;
+}
+
 
 </style>
 """
@@ -1448,13 +1503,13 @@ def render_navbar(
 
         if logged_in:
             widths = [
-                2.15, 1.8, 1.85, 1.4,
-                0.6, 0.42, 1.0, 1.0,
+                1.3, 1.2, 1.2,
+                5.1, 1.0, 1.0,
             ]
         else:
             widths = [
-                2.15, 1.8, 1.85, 1.4,
-                1.3, 0.42, 1.1,
+                1.3, 1.2, 1.2,
+                6.1, 1.0,
             ]
 
         cols = st.columns(
@@ -1466,8 +1521,6 @@ def render_navbar(
         logo_col = cols[0]
         intro_col = cols[1]
         policy_col = cols[2]
-        faq_col = cols[3]
-        moon_col = cols[5]
 
         # 로고
         with logo_col:
@@ -1502,26 +1555,11 @@ def render_navbar(
                 button_key="cu_policy_button",
             )
 
-        # 챗봇
-        with faq_col:
-            render_nav_button(
-                label="Q&A(챗봇)",
-                menu_name="faq",
-                destination="app.py",
-                container_key="cu_faq",
-                button_key="cu_faq_button",
-            )
-
-        # 달 아이콘
-        with moon_col:
-            st.html(
-                '<div class="cu-moon">☾</div>'
-            )
 
         # 로그인 전
         if not logged_in:
 
-            with cols[6]:
+            with cols[4]:
 
                 if show_login:
                     with st.container(
@@ -1545,7 +1583,7 @@ def render_navbar(
         else:
 
             # 마이페이지
-            with cols[6]:
+            with cols[4]:
 
                 with st.container(
                     key="cu_nav_mypage"
@@ -1562,7 +1600,7 @@ def render_navbar(
                         st.switch_page("pages/6_마이페이지.py")
 
             # 로그아웃
-            with cols[7]:
+            with cols[5]:
 
                 with st.container(
                     key="cu_nav_logout"

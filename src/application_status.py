@@ -31,27 +31,17 @@ def parse_date(value):
     return None
 
 
+
 def review_application_status(policy, today=None):
     """
-    정책 신청 기간을 분석한다.
+    정책 신청 상태를 7단계 우선순위로 판단한다.
 
-    Parameters
-    ----------
-    policy : dict
-        SQLite에 저장된 정책 데이터
-
-    today : date, optional
-        검토 기준일. 생략하면 실행 당일을 사용한다.
-
-    Returns
-    -------
-    dict
-        status: 모집 상태
-        reason: 판단 이유
-        start_date: 신청 시작일
-        end_date: 신청 종료일
+    status: 기존 코드와 호환되는 모집 상태
+    badge: 화면에 표시할 5종류 배지
+    reason: 판단 근거
+    start_date: 신청 시작일
+    end_date: 신청 종료일
     """
-
     if today is None:
         today = date.today()
 
@@ -63,67 +53,153 @@ def review_application_status(policy, today=None):
         policy.get("application_period_code") or ""
     ).strip()
 
-    # YYYYMMDD 또는 YYYY-MM-DD 형식의 날짜 두 개 추출 - 날짜 사이에는 ~ 또는 공백이 올 수 있음
-    matches = re.fullmatch(
-        r"\s*(\d{8}|\d{4}-\d{2}-\d{2})"
-        r"\s*~\s*"
-        r"(\d{8}|\d{4}-\d{2}-\d{2})\s*",
-        raw_period
+    # 날짜 형식: YYYYMMDD, YYYY-MM-DD, YYYY.MM.DD
+    date_pattern = (
+        r"(?<!\d)(?:19|20)\d{2}[-./]\d{1,2}[-./]\d{1,2}(?!\d)"
+        r"|(?<!\d)(?:19|20)\d{6}(?!\d)"
     )
 
-    if matches:
-        start = parse_date(matches.group(1))
-        end = parse_date(matches.group(2))
+    def extract_dates(text):
+        found = []
 
-        if start is None or end is None or start > end:
-            return {
-                "status": "확인 필요",
-                "reason": "신청 기간의 날짜가 올바르지 않습니다.",
-                "start_date": None,
-                "end_date": None,
-            }
+        for value in re.findall(date_pattern, str(text or "")):
+            normalized = re.sub(r"[./]", "-", value)
 
-        if today < start:
-            status = "모집 예정"
-            reason = f"{start}부터 신청 기간이 시작됩니다."
+            parsed = parse_date(normalized)
 
-        elif today > end:
-            status = "모집 종료"
-            reason = f"{end}에 표시된 신청 기간이 종료되었습니다."
+            if parsed is not None:
+                found.append(parsed)
 
-        else:
-            status = "모집 중"
-            reason = (
-                f"등록된 신청 기간({start} ~ {end})에 "
-                "해당합니다. 실제 접수 상태는 공식 공고를 확인하세요."
-            )
+        return found
 
+    def result(status, badge, reason, start=None, end=None):
         return {
             "status": status,
+            "badge": badge,
             "reason": reason,
-            "start_date": start.isoformat(),
-            "end_date": end.isoformat(),
+            "start_date": start.isoformat() if start else None,
+            "end_date": end.isoformat() if end else None,
         }
 
-    # 원문이 없거나 날짜 형식이 불명확한 경우
-    if not raw_period:
-        reason = (
-            "신청 기간 원문이 등록되지 않았습니다. "
-            "공식 안내 페이지에서 접수 상태를 확인해야 합니다."
-        )
+    # 1. 신청 날짜가 있으면 가장 먼저 판단
 
+    # 실제 DB에서 전달된 신청 시작일·종료일 우선 사용
+    start_value = policy.get("application_start")
+    end_value = policy.get("application_end")
+
+    start_date = (
+        start_value
+        if isinstance(start_value, date)
+        else parse_date(start_value) if start_value
+        else None
+    )
+
+    end_date = (
+        end_value
+        if isinstance(end_value, date)
+        else parse_date(end_value) if end_value
+        else None
+    )
+
+    if start_date is not None and end_date is not None:
+        application_dates = [start_date, end_date]
     else:
-        reason = (
-            f"신청 기간 원문({raw_period})을 자동 해석할 수 없습니다. "
-            "공식 공고문 확인이 필요합니다."
+        application_dates = extract_dates(raw_period)
+
+
+    if len(application_dates) >= 2:
+        start = application_dates[0]
+        end = application_dates[1]
+
+        if start <= end:
+            if today < start:
+                return result(
+                    "모집 예정", "예정",
+                    "신청 시작일 이전입니다.", start, end
+                )
+
+            if today > end:
+                return result(
+                    "모집 종료", "마감",
+                    "신청 마감일이 지났습니다.", start, end
+                )
+
+            remaining = (end - today).days
+            badge = "D-DAY" if remaining == 0 else f"D-{remaining}"
+
+            return result(
+                "모집 중", badge,
+                "현재 신청기간에 해당합니다.", start, end
+            )
+
+    # 2. 상시 신청기간 코드
+    if period_code == "0057002":
+        return result(
+            "모집 중", "상시",
+            "신청기간 구분 코드가 상시입니다."
         )
 
-    if period_code:
-        reason += f" (API 기간 구분 코드: {period_code})"
+    # 3. 종료 및 마감 문구
+    if any(word in raw_period for word in (
+        "소진으로", "종료되었", "마감되었"
+    )):
+        return result(
+            "모집 종료", "마감",
+            "신청 종료 문구가 확인되었습니다."
+        )
 
-    return {
-        "status": "확인 필요",
-        "reason": reason,
-        "start_date": None,
-        "end_date": None,
-    }
+    # 4. 모집 예정 문구
+    if any(word in raw_period for word in (
+        "모집 예정", "오픈 예정", "공고 예정"
+    )):
+        return result(
+            "모집 예정", "예정",
+            "모집 예정 문구가 확인되었습니다."
+        )
+
+    # 5. 상시 모집 문구
+    if any(word in raw_period for word in (
+        "상시", "연중", "소진 시까지"
+    )):
+        return result(
+            "모집 중", "상시",
+            "상시 신청 가능 문구가 확인되었습니다."
+        )
+
+    # 6. 신청 정보 없이 운영기간만 있는 경우
+    operation_period = str(
+        policy.get("operation_period_text")
+        or policy.get("business_period_text")
+        or ""
+    ).strip()
+
+    if not raw_period and period_code != "0057002":
+        operation_dates = extract_dates(operation_period)
+
+        if len(operation_dates) >= 2:
+            start = operation_dates[0]
+            end = operation_dates[1]
+
+            if start <= end:
+                if today > end:
+                    return result(
+                        "모집 종료", "마감",
+                        "운영기간이 종료되었습니다."
+                    )
+
+                if today < start:
+                    return result(
+                        "모집 예정", "예정",
+                        "운영기간 시작 전입니다."
+                    )
+
+                return result(
+                    "확인 필요", "확인필요",
+                    "운영 중이지만 신청 가능 여부는 불명확합니다."
+                )
+
+    # 7. 나머지는 확인 필요
+    return result(
+        "확인 필요", "확인필요",
+        "신청 가능 여부를 판단할 정보가 부족합니다."
+    )

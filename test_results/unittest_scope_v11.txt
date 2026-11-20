@@ -1,0 +1,70 @@
+test_extra_search_and_output_format (tests.test_collector_agent.CollectorFlowTest.test_extra_search_and_output_format) ... ok
+test_extra_search_limit (tests.test_collector_agent.CollectorFlowTest.test_extra_search_limit) ... ok
+test_failure_returns_failed (tests.test_collector_agent.CollectorFlowTest.test_failure_returns_failed) ... ok
+test_invented_policy_is_blocked (tests.test_collector_agent.CollectorFlowTest.test_invented_policy_is_blocked) ... ok
+test_progress_error_does_not_stop_agent (tests.test_collector_agent.CollectorFlowTest.test_progress_error_does_not_stop_agent) ... ok
+test_full_replace_in_db (tests.test_collector_agent.DbBackendTest.test_full_replace_in_db) ... ok
+test_full_replace_even_if_same (tests.test_collector_agent.RefreshAndStoreTest.test_full_replace_even_if_same) ... ok
+test_interrupted_fetch_keeps_yesterday_for_that_source (tests.test_collector_agent.RefreshAndStoreTest.test_interrupted_fetch_keeps_yesterday_for_that_source) ... ok
+test_no_store_returns_failed (tests.test_collector_agent.RefreshAndStoreTest.test_no_store_returns_failed) ... ok
+test_policies_missing_today_are_deleted (tests.test_collector_agent.RefreshAndStoreTest.test_policies_missing_today_are_deleted) ... ok
+test_save_and_list_without_keyword (tests.test_collector_agent.RefreshAndStoreTest.test_save_and_list_without_keyword) ... ok
+test_codes_to_names (tests.test_collector_agent.RegionNamesTest.test_codes_to_names) ... ok
+test_legacy_codes_are_kept_as_sido (tests.test_collector_agent.RegionNamesTest.test_legacy_codes_are_kept_as_sido) ... ok
+test_normalize_name (tests.test_collector_agent.RegionNamesTest.test_normalize_name) ... ok
+test_region_overlaps (tests.test_collector_agent.RegionNamesTest.test_region_overlaps) ... ok
+test_base_date_is_korean_time (tests.test_collector_agent.SchemaTest.test_base_date_is_korean_time) ... ok
+test_category_mapping (tests.test_collector_agent.SchemaTest.test_category_mapping) ... ok
+test_missing_and_allowed_values (tests.test_collector_agent.SchemaTest.test_missing_and_allowed_values) ... ok
+test_onthong_condition_names (tests.test_collector_agent.SchemaTest.test_onthong_condition_names) ... ok
+test_past_end_date_becomes_closed (tests.test_collector_agent.SchemaTest.test_past_end_date_becomes_closed) ... ok
+test_in_scope_rules (tests.test_collector_agent.ScopeTest.test_in_scope_rules) ... ok
+test_refresh_keeps_only_target_regions (tests.test_collector_agent.ScopeTest.test_refresh_keeps_only_target_regions) ... ok
+test_decode (tests.test_collector_agent.YouthCodesTest.test_decode) ... ok
+test_unknown_codes_stay_empty (tests.test_collector_agent.YouthCodesTest.test_unknown_codes_stay_empty) ... ok
+test_youth_policy_gets_conditions (tests.test_collector_agent.YouthCodesTest.test_youth_policy_gets_conditions) ... ok
+
+----------------------------------------------------------------------
+Ran 25 tests in 0.041s
+
+OK
+  [갱신] 온통청년 정책을 받는 중입니다.
+  [갱신] 온통청년 2건 정제 → 수집 범위(서울특별시, 경기도) 2건 저장, 범위 밖 0건 제외
+  [갱신] 은평구청 등록 페이지 0곳을 새로 정리하는 중입니다.
+  [갱신] 은평구청 0건 새로 정리
+  [갱신] 저장 완료: 전체 2건으로 교체
+  [갱신] 온통청년 정책을 받는 중입니다.
+  [갱신] 온통청년 2건 정제 → 수집 범위(서울특별시, 경기도) 2건 저장, 범위 밖 0건 제외
+  [갱신] 은평구청 등록 페이지 0곳을 새로 정리하는 중입니다.
+  [갱신] 은평구청 0건 새로 정리
+  [갱신] 저장 완료: 전체 2건으로 교체
+  [갱신] 온통청년 정책을 받는 중입니다.
+  [갱신] 온통청년 2건 정제 → 수집 범위(서울특별시, 경기도) 2건 저장, 범위 밖 0건 제외
+  [갱신] 은평구청 등록 페이지 0곳을 새로 정리하는 중입니다.
+  [갱신] 은평구청 0건 새로 정리
+  [갱신] 저장 완료: 전체 2건으로 교체
+  [갱신] 온통청년 정책을 받는 중입니다.
+  [갱신] 온통청년 수집이 중간에 멈춰 전날 정책 2건을 유지합니다.
+  [갱신] 은평구청 등록 페이지 0곳을 새로 정리하는 중입니다.
+  [갱신] 은평구청 0건 새로 정리
+  [갱신] 저장 완료: 전체 2건으로 교체 · 전날 유지 출처: 온통청년
+  [갱신] 온통청년 정책을 받는 중입니다.
+  [갱신] 온통청년 2건 정제 → 수집 범위(서울특별시, 경기도) 2건 저장, 범위 밖 0건 제외
+  [갱신] 은평구청 등록 페이지 0곳을 새로 정리하는 중입니다.
+  [갱신] 은평구청 0건 새로 정리
+  [갱신] 저장 완료: 전체 2건으로 교체
+  [갱신] 온통청년 정책을 받는 중입니다.
+  [갱신] 온통청년 1건 정제 → 수집 범위(서울특별시, 경기도) 1건 저장, 범위 밖 0건 제외
+  [갱신] 은평구청 등록 페이지 0곳을 새로 정리하는 중입니다.
+  [갱신] 은평구청 0건 새로 정리
+  [갱신] 저장 완료: 전체 1건으로 교체
+  [갱신] 온통청년 정책을 받는 중입니다.
+  [갱신] 온통청년 2건 정제 → 수집 범위(서울특별시, 경기도) 2건 저장, 범위 밖 0건 제외
+  [갱신] 은평구청 등록 페이지 0곳을 새로 정리하는 중입니다.
+  [갱신] 은평구청 0건 새로 정리
+  [갱신] 저장 완료: 전체 2건으로 교체
+  [갱신] 온통청년 정책을 받는 중입니다.
+  [갱신] 온통청년 6건 정제 → 수집 범위(서울특별시, 경기도) 4건 저장, 범위 밖 2건 제외
+  [갱신] 은평구청 등록 페이지 0곳을 새로 정리하는 중입니다.
+  [갱신] 은평구청 0건 새로 정리
+  [갱신] 저장 완료: 전체 4건으로 교체
