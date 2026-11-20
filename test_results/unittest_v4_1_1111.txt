@@ -1,0 +1,65 @@
+test_extra_search_and_output_format (tests.test_collector_agent.CollectorFlowTest.test_extra_search_and_output_format) ... ok
+test_extra_search_limit (tests.test_collector_agent.CollectorFlowTest.test_extra_search_limit) ... ok
+test_failure_returns_failed (tests.test_collector_agent.CollectorFlowTest.test_failure_returns_failed) ... ok
+test_invented_policy_is_blocked (tests.test_collector_agent.CollectorFlowTest.test_invented_policy_is_blocked) ... ok
+test_progress_error_does_not_stop_agent (tests.test_collector_agent.CollectorFlowTest.test_progress_error_does_not_stop_agent) ... ok
+test_interrupted_fetch_keeps_old_policies (tests.test_collector_agent.RefreshAndStoreTest.test_interrupted_fetch_keeps_old_policies) ... ok
+test_no_store_returns_failed (tests.test_collector_agent.RefreshAndStoreTest.test_no_store_returns_failed) ... ok
+test_save_and_list_without_keyword (tests.test_collector_agent.RefreshAndStoreTest.test_save_and_list_without_keyword) ... ok
+test_summary_kept_when_unchanged_and_reset_when_changed (tests.test_collector_agent.RefreshAndStoreTest.test_summary_kept_when_unchanged_and_reset_when_changed) ... ok
+test_codes_to_names (tests.test_collector_agent.RegionNamesTest.test_codes_to_names) ... ok
+test_legacy_codes_are_kept_as_sido (tests.test_collector_agent.RegionNamesTest.test_legacy_codes_are_kept_as_sido) ... ok
+test_normalize_name (tests.test_collector_agent.RegionNamesTest.test_normalize_name) ... ok
+test_region_overlaps (tests.test_collector_agent.RegionNamesTest.test_region_overlaps) ... ok
+test_base_date_is_korean_time (tests.test_collector_agent.SchedulerTest.test_base_date_is_korean_time) ... ok
+test_next_run_is_midnight (tests.test_collector_agent.SchedulerTest.test_next_run_is_midnight) ... ok
+test_category_mapping (tests.test_collector_agent.SchemaTest.test_category_mapping) ... ok
+test_missing_and_allowed_values (tests.test_collector_agent.SchemaTest.test_missing_and_allowed_values) ... ok
+test_past_end_date_becomes_closed (tests.test_collector_agent.SchemaTest.test_past_end_date_becomes_closed) ... ok
+
+----------------------------------------------------------------------
+Ran 18 tests in 0.023s
+
+OK
+  [갱신] 온통청년 정책을 받는 중입니다.
+  [갱신] 온통청년 2건 정제 완료
+  [갱신] 은평구청 등록 페이지 0곳을 확인하는 중입니다.
+  [갱신] 은평구청 0건 확인 (변경 없음 0건)
+  [갱신] 어제 저장본과 비교하는 중입니다.
+  [갱신] 저장 완료: 전체 2건 (새 정책 2 · 변경 0 · 그대로 0 · 사라짐 0) · 요약 필요 2건
+  [갱신] 온통청년 정책을 받는 중입니다.
+  [갱신] 온통청년 1건 정제 완료 (중간에 중단되어 기존 정책 유지)
+  [갱신] 은평구청 등록 페이지 0곳을 확인하는 중입니다.
+  [갱신] 은평구청 0건 확인 (변경 없음 0건)
+  [갱신] 어제 저장본과 비교하는 중입니다.
+  [갱신] 저장 완료: 전체 2건 (새 정책 0 · 변경 0 · 그대로 2 · 사라짐 0) · 요약 필요 2건
+  [갱신] 온통청년 정책을 받는 중입니다.
+  [갱신] 온통청년 1건 정제 완료
+  [갱신] 은평구청 등록 페이지 0곳을 확인하는 중입니다.
+  [갱신] 은평구청 0건 확인 (변경 없음 0건)
+  [갱신] 어제 저장본과 비교하는 중입니다.
+  [갱신] 저장 완료: 전체 1건 (새 정책 0 · 변경 0 · 그대로 1 · 사라짐 1) · 요약 필요 1건
+  [갱신] 온통청년 정책을 받는 중입니다.
+  [갱신] 온통청년 2건 정제 완료
+  [갱신] 은평구청 등록 페이지 0곳을 확인하는 중입니다.
+  [갱신] 은평구청 0건 확인 (변경 없음 0건)
+  [갱신] 어제 저장본과 비교하는 중입니다.
+  [갱신] 저장 완료: 전체 2건 (새 정책 2 · 변경 0 · 그대로 0 · 사라짐 0) · 요약 필요 2건
+  [갱신] 온통청년 정책을 받는 중입니다.
+  [갱신] 온통청년 2건 정제 완료
+  [갱신] 은평구청 등록 페이지 0곳을 확인하는 중입니다.
+  [갱신] 은평구청 0건 확인 (변경 없음 0건)
+  [갱신] 어제 저장본과 비교하는 중입니다.
+  [갱신] 저장 완료: 전체 2건 (새 정책 2 · 변경 0 · 그대로 0 · 사라짐 0) · 요약 필요 2건
+  [갱신] 온통청년 정책을 받는 중입니다.
+  [갱신] 온통청년 2건 정제 완료
+  [갱신] 은평구청 등록 페이지 0곳을 확인하는 중입니다.
+  [갱신] 은평구청 0건 확인 (변경 없음 0건)
+  [갱신] 어제 저장본과 비교하는 중입니다.
+  [갱신] 저장 완료: 전체 2건 (새 정책 0 · 변경 0 · 그대로 2 · 사라짐 0) · 요약 필요 0건
+  [갱신] 온통청년 정책을 받는 중입니다.
+  [갱신] 온통청년 2건 정제 완료
+  [갱신] 은평구청 등록 페이지 0곳을 확인하는 중입니다.
+  [갱신] 은평구청 0건 확인 (변경 없음 0건)
+  [갱신] 어제 저장본과 비교하는 중입니다.
+  [갱신] 저장 완료: 전체 2건 (새 정책 0 · 변경 1 · 그대로 1 · 사라짐 0) · 요약 필요 1건

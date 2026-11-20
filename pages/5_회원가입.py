@@ -1,9 +1,15 @@
+
 import re
+import logging
 from pathlib import Path
 from html import escape
+
 import streamlit as st
 
-# 1. 페이지 기본 설정
+from src.supabase_client import get_supabase
+
+
+# 1. 페이지 설정
 st.set_page_config(
     page_title="회원가입 | Catch-Up Letter",
     page_icon="🐱",
@@ -19,11 +25,58 @@ if CSS_FILE.exists():
         f"<style>{CSS_FILE.read_text(encoding='utf-8')}</style>"
     )
 
-# 2. 회원가입 페이지 CSS
+# 2. CATCH UP 고양이 로고
+CAT_SVG = """
+<svg viewBox="0 0 115 95"
+     xmlns="http://www.w3.org/2000/svg">
+
+    <path
+        d="M15 42 L22 15 Q25 7 33 18
+           L41 25 Q52 21 64 25
+           L74 14 Q82 7 87 21
+           L95 47 Q102 75 78 84
+           Q47 94 26 80 Q9 68 15 42Z"
+        fill="white"
+        stroke="#F00812"
+        stroke-width="3.8"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+    />
+
+    <circle cx="44" cy="52" r="3" fill="#F00812"/>
+    <circle cx="68" cy="52" r="3" fill="#F00812"/>
+
+    <path
+        d="M53 63 L60 63 L56.5 66
+           M56.5 66 Q50 73 45 66
+           M56.5 66 Q63 73 68 66"
+        fill="none"
+        stroke="#F00812"
+        stroke-width="2.5"
+        stroke-linecap="round"
+    />
+
+    <circle cx="86" cy="73" r="13"
+            fill="white"
+            stroke="#F00812"
+            stroke-width="3.5"/>
+
+    <path
+        d="M93 6 L88 18 M107 19 L98 27"
+        fill="none"
+        stroke="#F00812"
+        stroke-width="4"
+        stroke-linecap="round"
+    />
+</svg>
+"""
+
+# 3. 전체 CSS
 SIGNUP_CSS = """
 <style>
 
-/* 기본 배경 */
+/* A. 기본 페이지 */
+
 .stApp {
     background: #FFFFFF !important;
     color: #252525 !important;
@@ -43,14 +96,18 @@ SIGNUP_CSS = """
     padding-bottom: 40px !important;
 }
 
-/* 회원가입 컨테이너 */
+
+/* B. 회원가입 컨테이너 */
+
 .st-key-catchup_signup_redesign {
     max-width: 620px !important;
     margin: 0 auto !important;
     padding: 0 14px 30px !important;
 }
 
-/* 상단 로고 */
+
+/* C. 상단 CATCH UP 로고 */
+
 .signup-brand {
     display: flex;
     justify-content: center;
@@ -74,6 +131,7 @@ SIGNUP_CSS = """
 .signup-brand-text {
     color: #E9282D !important;
     -webkit-text-fill-color: #E9282D !important;
+
     font-size: 40px;
     font-weight: 950;
     font-style: italic;
@@ -81,7 +139,9 @@ SIGNUP_CSS = """
     white-space: nowrap;
 }
 
-/* 홈으로 돌아가기 */
+
+/* D. 홈으로 돌아가기 */
+
 .st-key-signup_home_link {
     margin-bottom: 18px !important;
 }
@@ -96,7 +156,9 @@ SIGNUP_CSS = """
     color: #E9282D !important;
 }
 
-/* 회원가입 제목 */
+
+/* E. 회원가입 제목 */
+
 .signup-heading {
     text-align: center;
     padding: 0 0 30px;
@@ -105,15 +167,18 @@ SIGNUP_CSS = """
 .signup-heading h1 {
     color: #202020 !important;
     -webkit-text-fill-color: #202020 !important;
+
     font-size: 43px;
     font-weight: 900;
     letter-spacing: -1.5px;
+
     margin: 0 0 15px;
 }
 
 .signup-heading p {
     color: #383838 !important;
     -webkit-text-fill-color: #383838 !important;
+
     font-size: 17px;
     line-height: 1.8;
     margin: 0;
@@ -126,11 +191,14 @@ SIGNUP_CSS = """
     font-weight: 850;
 }
 
-/* 입력 라벨 */
+
+/* F. 입력창 */
+
 .st-key-catchup_signup_redesign
 [data-testid="stTextInput"] label p {
     color: #202020 !important;
     -webkit-text-fill-color: #202020 !important;
+
     font-size: 16px !important;
     font-weight: 750 !important;
 }
@@ -142,16 +210,19 @@ SIGNUP_CSS = """
     margin: 6px 0 10px;
 }
 
-/* 입력창 */
 .st-key-catchup_signup_redesign
 [data-testid="stTextInput"] input {
     min-height: 51px !important;
+
     border: 1px solid #BFC1C2 !important;
     border-radius: 9px !important;
+
     background: #FFFFFF !important;
     color: #252525 !important;
     -webkit-text-fill-color: #252525 !important;
+
     padding: 12px 16px !important;
+
     font-size: 15px !important;
     box-shadow: none !important;
 }
@@ -173,19 +244,24 @@ SIGNUP_CSS = """
     margin-bottom: 10px !important;
 }
 
-/* 휴대폰 인증 버튼 */
+
+/* G. 휴대폰 인증 버튼 */
+
 .st-key-signup_phone_verify button {
     min-height: 51px !important;
     width: 100% !important;
+
     background: #FFFFFF !important;
     border: 1.5px solid #E9282D !important;
     border-radius: 9px !important;
+
     box-shadow: none !important;
 }
 
 .st-key-signup_phone_verify button p {
     color: #E9282D !important;
     -webkit-text-fill-color: #E9282D !important;
+
     font-size: 15px !important;
     font-weight: 750 !important;
 }
@@ -194,12 +270,16 @@ SIGNUP_CSS = """
     background: #FFF0F0 !important;
 }
 
-/* 약관 제목 */
+
+/* H. 약관 제목 */
+
 .signup-agreement-title {
     display: flex;
     align-items: center;
     gap: 10px;
+
     margin: 20px 0 12px;
+
     color: #252525;
     font-size: 21px;
     font-weight: 850;
@@ -207,13 +287,16 @@ SIGNUP_CSS = """
 
 .signup-agreement-title::before {
     content: "";
+
     width: 5px;
     height: 23px;
+
     background: #E9282D;
     border-radius: 10px;
 }
 
-/* 약관 사이 간격 */
+
+/* I. 약관 체크박스 */
 
 .st-key-signup_agreements {
     margin: 0 !important;
@@ -222,7 +305,7 @@ SIGNUP_CSS = """
 
 .st-key-signup_agreements
 [data-testid="stVerticalBlock"] {
-    gap: 0.25rem !important;
+    gap: .25rem !important;
 }
 
 .st-key-signup_agreements
@@ -248,6 +331,7 @@ SIGNUP_CSS = """
 [data-testid="stCheckbox"] label p {
     color: #282828 !important;
     -webkit-text-fill-color: #282828 !important;
+
     font-size: 14px !important;
     font-weight: 500 !important;
     line-height: 1.45 !important;
@@ -265,34 +349,18 @@ SIGNUP_CSS = """
     font-weight: 800 !important;
 }
 
-[class*="st-key-signup_agree_row_"] {
-    margin: 0 !important;
-    padding: 2px 0 !important;
-}
 
+/* 빨간 체크 표시 */
 
-/* 체크박스 색상 수정 - 기본: 흰색 배경 + 회색 테두리 / 선택: 흰색 배경 + 빨간 체크 */
-
-/* 체크박스를 실제로 그리는 span 요소 */
 .st-key-signup_agreements
 [data-testid="stCheckbox"]
 span:has(+ input[type="checkbox"]) {
     background: #FFFFFF !important;
-    background-color: #FFFFFF !important;
     border: 1.5px solid #A8ADB3 !important;
     border-radius: 5px !important;
     box-shadow: none !important;
 }
 
-/* 체크 전: 흰색 유지 */
-.st-key-signup_agreements
-[data-testid="stCheckbox"]
-span:has(+ input[type="checkbox"]:not(:checked)) {
-    background: #FFFFFF !important;
-    border-color: #A8ADB3 !important;
-}
-
-/* 체크 후: 흰색 배경과 빨간 테두리 */
 .st-key-signup_agreements
 [data-testid="stCheckbox"]
 span:has(+ input[type="checkbox"]:checked) {
@@ -300,30 +368,23 @@ span:has(+ input[type="checkbox"]:checked) {
     border-color: #E9282D !important;
 }
 
-/* 체크 표시: 빨간색 */
 .st-key-signup_agreements
 [data-testid="stCheckbox"]
-span:has(+ input[type="checkbox"]:checked) svg {
-    color: #E9282D !important;
-    stroke: #E9282D !important;
-}
-
-/* 체크 표시 선 */
+span:has(+ input[type="checkbox"]:checked) svg,
 .st-key-signup_agreements
 [data-testid="stCheckbox"]
 span:has(+ input[type="checkbox"]:checked) svg path {
+    color: #E9282D !important;
     stroke: #E9282D !important;
     fill: none !important;
 }
 
-/* 체크 전에는 체크 표시 숨김 */
 .st-key-signup_agreements
 [data-testid="stCheckbox"]
 span:has(+ input[type="checkbox"]:not(:checked)) svg {
     opacity: 0 !important;
 }
 
-/* 실제 체크박스 사각형만 선택 */
 .st-key-signup_agreements
 [data-testid="stCheckbox"]
 label > div:first-of-type {
@@ -333,7 +394,6 @@ label > div:first-of-type {
     box-shadow: none !important;
 }
 
-/* 체크된 상태 */
 .st-key-signup_agreements
 [data-testid="stCheckbox"]
 label:has(input:checked) > div:first-of-type {
@@ -341,59 +401,32 @@ label:has(input:checked) > div:first-of-type {
     border-color: #E9282D !important;
 }
 
-/* 빨간 체크 표시 */
 .st-key-signup_agreements
 [data-testid="stCheckbox"]
 label:has(input:checked) > div:first-of-type svg,
 .st-key-signup_agreements
 [data-testid="stCheckbox"]
 label:has(input:checked) > div:first-of-type svg path {
+    color: #E9282D !important;
     stroke: #E9282D !important;
     fill: none !important;
 }
 
-/* 약관 글씨를 감싼 박스 제거 */
 .st-key-signup_agreements
 [data-testid="stCheckbox"]
 label > div[data-testid="stWidgetLabel"] {
     background: transparent !important;
     border: none !important;
-    border-radius: 0 !important;
     box-shadow: none !important;
-    outline: none !important;
 }
 
 
-/* 체크된 상태: 흰색 배경 + 빨간 테두리 */
-.st-key-signup_agreements
-[data-testid="stCheckbox"]
-label:has(input:checked) > div {
-    background-color: #FFFFFF !important;
-    border-color: #E9282D !important;
-}
-
-/* 체크 표시 빨간색 */
-.st-key-signup_agreements
-[data-testid="stCheckbox"]
-label:has(input:checked) > div svg {
-    color: #E9282D !important;
-    stroke: #E9282D !important;
-}
-
-/* SVG 내부 체크 선 */
-.st-key-signup_agreements
-[data-testid="stCheckbox"]
-label:has(input:checked) > div svg path {
-    stroke: #E9282D !important;
-    fill: none !important;
-}
-
-
-/* 약관보기 버튼 */
+/* J. 약관보기 버튼 */
 
 [class*="st-key-terms_view_"] button {
     min-height: 32px !important;
     padding: 0 4px !important;
+
     background: transparent !important;
     border: none !important;
     border-radius: 0 !important;
@@ -403,6 +436,7 @@ label:has(input:checked) > div svg path {
 [class*="st-key-terms_view_"] button p {
     color: #777777 !important;
     -webkit-text-fill-color: #777777 !important;
+
     font-size: 12px !important;
     text-decoration: underline !important;
     text-underline-offset: 3px;
@@ -413,7 +447,9 @@ label:has(input:checked) > div svg path {
     -webkit-text-fill-color: #E9282D !important;
 }
 
-/* 회원가입 버튼 */
+
+/* K. 회원가입 버튼 */
+
 .st-key-signup_submit {
     margin-top: 24px !important;
 }
@@ -421,15 +457,18 @@ label:has(input:checked) > div svg path {
 .st-key-signup_submit button {
     width: 100% !important;
     min-height: 57px !important;
+
     background: #E9282D !important;
     border: none !important;
     border-radius: 10px !important;
+
     box-shadow: none !important;
 }
 
 .st-key-signup_submit button p {
     color: #FFFFFF !important;
     -webkit-text-fill-color: #FFFFFF !important;
+
     font-size: 20px !important;
     font-weight: 850 !important;
 }
@@ -438,7 +477,9 @@ label:has(input:checked) > div svg path {
     background: #CF1E24 !important;
 }
 
-/* 하단 안내 */
+
+/* L. 페이지 하단 */
+
 .signup-help {
     text-align: center;
     color: #777777;
@@ -454,7 +495,6 @@ label:has(input:checked) > div svg path {
     line-height: 1.7;
 }
 
-/* 하단 고양이 */
 .signup-footer-cat {
     display: flex;
     justify-content: flex-end;
@@ -468,8 +508,286 @@ label:has(input:checked) > div svg path {
     height: 104px;
 }
 
-/* 모바일 */
+
+/* M. 회원가입 결과 팝업
+   핵심: 두 상태 모두 동일한 크기와 레이아웃 사용 */
+
+/* Streamlit 검은색 바깥 컨테이너 제거 */
+
+div[data-testid="stDialog"]
+> div:has(> section[role="dialog"]:has(.signup-celebrate)) {
+    width: 400px !important;
+    min-width: 0 !important;
+    max-width: calc(100vw - 24px) !important;
+
+    flex: 0 1 400px !important;
+
+    padding: 0 !important;
+    margin: 0 !important;
+
+    background: transparent !important;
+    background-color: transparent !important;
+
+    border: none !important;
+    box-shadow: none !important;
+
+    overflow: visible !important;
+}
+
+
+/* 실제 팝업 하나 */
+
+div[data-testid="stDialog"]
+section[role="dialog"]:has(.signup-celebrate) {
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+
+    min-height: 0 !important;
+    max-height: calc(100dvh - 24px) !important;
+
+    padding: 0 !important;
+    margin: 0 !important;
+
+    background: #FFFFFF !important;
+    background-color: #FFFFFF !important;
+
+    border: none !important;
+    border-radius: 28px !important;
+
+    color: #171717 !important;
+    color-scheme: light !important;
+
+    box-shadow:
+        0 14px 38px rgba(0,0,0,.17) !important;
+
+    box-sizing: border-box !important;
+    overflow: hidden !important;
+}
+
+
+/* 기본 헤더 영역 */
+
+div[data-testid="stDialog"]
+section[role="dialog"]:has(.signup-celebrate)
+[data-testid="stDialogHeader"] {
+    padding: 5px 10px 0 !important;
+    min-height: 30px !important;
+    background: #FFFFFF !important;
+}
+
+div[data-testid="stDialog"]
+section[role="dialog"]:has(.signup-celebrate)
+[data-testid="stDialogHeader"] h1 {
+    font-size: 0 !important;
+    line-height: 0 !important;
+}
+
+
+/* X 닫기 버튼 */
+
+div[data-testid="stDialog"]
+section[role="dialog"]:has(.signup-celebrate)
+button[aria-label="Close"],
+div[data-testid="stDialog"]
+section[role="dialog"]:has(.signup-celebrate)
+button[aria-label="Close dialog"] {
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+    color: #777777 !important;
+}
+
+
+/* 팝업 내용 */
+
+div[data-testid="stDialog"]
+section[role="dialog"]:has(.signup-celebrate)
+[data-testid="stDialogContent"] {
+    background: #FFFFFF !important;
+
+    width: 100% !important;
+    min-width: 0 !important;
+
+    padding: 0 23px 22px !important;
+
+    overflow-x: hidden !important;
+    overflow-y: auto !important;
+
+    scrollbar-width: none !important;
+    box-sizing: border-box !important;
+}
+
+div[data-testid="stDialog"]
+section[role="dialog"]:has(.signup-celebrate)
+[data-testid="stDialogContent"]::-webkit-scrollbar {
+    display: none !important;
+}
+
+
+/* Streamlit 내부 공백 최소화 */
+
+div[data-testid="stDialog"]
+section[role="dialog"]:has(.signup-celebrate)
+[data-testid="stVerticalBlock"] {
+    gap: .45rem !important;
+}
+
+
+/* 팝업 공통 본문 */
+
+.signup-celebrate {
+    width: 100%;
+    box-sizing: border-box;
+    text-align: center;
+
+    padding: 0 0 12px;
+}
+
+
+/* 고양이 로고와 CATCH UP */
+
+.signup-celebrate-logo {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+
+    gap: 0;
+    margin: 0 auto 6px;
+}
+
+.signup-celebrate-logo svg {
+    width: 95px;
+    height: 80px;
+    flex-shrink: 0;
+}
+
+.signup-celebrate-logo strong {
+    color: #E9282D !important;
+    -webkit-text-fill-color: #E9282D !important;
+
+    font-size: 35px;
+    font-weight: 950;
+    font-style: italic;
+    letter-spacing: -2px;
+
+    white-space: nowrap;
+}
+
+
+/* 맞춤형 정책보기 분홍 배너 */
+
+.signup-celebrate-banner {
+    display: inline-block;
+
+    background: #FFDBE3;
+    color: #171717;
+
+    border-radius: 999px;
+
+    padding: 7px 28px;
+    margin: 2px auto 20px;
+
+    font-size: 19px;
+    font-weight: 900;
+    line-height: 1.2;
+}
+
+
+/* 축하 문구 */
+
+.signup-celebrate-title {
+    color: #121212 !important;
+    -webkit-text-fill-color: #121212 !important;
+
+    font-size: 23px;
+    font-weight: 900;
+    line-height: 1.5;
+    letter-spacing: -.6px;
+
+    margin: 0 auto;
+    word-break: keep-all;
+}
+
+.signup-celebrate-name {
+    color: #E9282D !important;
+    -webkit-text-fill-color: #E9282D !important;
+
+    font-size: 26px;
+    font-weight: 950;
+}
+
+
+/* 안내문 또는 여백 */
+
+.signup-celebrate-note {
+    color: #777777;
+    font-size: 13px;
+    line-height: 1.7;
+
+    margin: 17px 0 0;
+    word-break: keep-all;
+}
+
+.signup-celebrate-bottom-space {
+    height: 55px;
+}
+
+
+/* 하단 메뉴 버튼 */
+
+.st-key-signup_popup_left button,
+.st-key-signup_popup_right button {
+    width: 100% !important;
+    min-height: 34px !important;
+
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+
+    padding: 0 !important;
+}
+
+.st-key-signup_popup_left button p {
+    color: #E9282D !important;
+    -webkit-text-fill-color: #E9282D !important;
+
+    font-size: 15px !important;
+    font-weight: 850 !important;
+
+    text-decoration: underline !important;
+    text-underline-offset: 3px;
+}
+
+.st-key-signup_popup_right button p {
+    color: #777777 !important;
+    -webkit-text-fill-color: #777777 !important;
+
+    font-size: 14px !important;
+    font-weight: 800 !important;
+
+    text-decoration: underline !important;
+    text-underline-offset: 3px;
+}
+
+.st-key-signup_popup_left button:hover p,
+.st-key-signup_popup_right button:hover p {
+    color: #E9282D !important;
+    -webkit-text-fill-color: #E9282D !important;
+}
+
+.signup-popup-divider {
+    color: #999999;
+    text-align: center;
+    font-size: 16px;
+    padding-top: 5px;
+}
+
+
+/* N. 모바일 */
+
 @media (max-width: 768px) {
+
     .block-container {
         padding-top: 18px !important;
     }
@@ -517,6 +835,28 @@ label:has(input:checked) > div svg path {
         width: 85px;
         height: 85px;
     }
+
+    .signup-celebrate-logo svg {
+        width: 75px;
+        height: 64px;
+    }
+
+    .signup-celebrate-logo strong {
+        font-size: 29px;
+    }
+
+    .signup-celebrate-banner {
+        font-size: 17px;
+        padding: 7px 20px;
+    }
+
+    .signup-celebrate-title {
+        font-size: 20px;
+    }
+
+    .signup-celebrate-name {
+        font-size: 23px;
+    }
 }
 
 </style>
@@ -524,24 +864,29 @@ label:has(input:checked) > div svg path {
 
 st.html(SIGNUP_CSS)
 
-# 3. 상태 초기화
+# 4. 상태 초기화
 DEFAULTS = {
+    "signup_name": "",
     "signup_email": "",
     "signup_password": "",
     "signup_password_confirm": "",
     "signup_phone": "",
+
     "signup_all_agree": False,
     "signup_age_agree": False,
     "signup_terms_agree": False,
     "signup_privacy_agree": False,
     "signup_marketing_agree": False,
+
+    "signup_result_name": "",
+    "signup_result_status": "",
 }
 
 for key, value in DEFAULTS.items():
     if key not in st.session_state:
         st.session_state[key] = value
 
-# 4. 약관 동의 함수
+# 5. 약관 동의 처리
 AGREEMENT_KEYS = [
     "signup_age_agree",
     "signup_terms_agree",
@@ -557,6 +902,7 @@ REQUIRED_KEYS = [
 
 
 def update_all_agreements():
+
     checked = st.session_state["signup_all_agree"]
 
     for key in AGREEMENT_KEYS:
@@ -564,33 +910,51 @@ def update_all_agreements():
 
 
 def update_individual_agreements():
+
     st.session_state["signup_all_agree"] = all(
         st.session_state[key]
         for key in AGREEMENT_KEYS
     )
 
-# 5. 입력값 검증
+# 6. 회원가입 유효성 검사
 def validate_signup():
+
+    name = st.session_state["signup_name"].strip()
     email = st.session_state["signup_email"].strip()
+
     password = st.session_state["signup_password"]
+
     password_confirm = st.session_state[
         "signup_password_confirm"
     ]
+
     phone = st.session_state["signup_phone"].strip()
 
+    # 이름 검사
+    if not (2 <= len(name) <= 30):
+        return "이름은 2~30자로 입력해 주세요."
+
+    # 이메일 검사
     if not re.fullmatch(
         r"[^@\s]+@[^@\s]+\.[^@\s]+",
         email,
     ):
         return "올바른 이메일 주소를 입력해 주세요."
 
+    # 비밀번호 검사
     if len(password) < 8:
         return "비밀번호는 8자 이상 입력해 주세요."
 
+    # 비밀번호 확인
     if password != password_confirm:
         return "비밀번호가 서로 일치하지 않습니다."
 
-    phone_digits = re.sub(r"\D", "", phone)
+    # 휴대폰 번호 검사
+    phone_digits = re.sub(
+        r"\D",
+        "",
+        phone,
+    )
 
     if not re.fullmatch(
         r"01[016789]\d{7,8}",
@@ -598,6 +962,7 @@ def validate_signup():
     ):
         return "올바른 휴대폰 번호를 입력해 주세요."
 
+    # 필수 약관 검사
     if not all(
         st.session_state[key]
         for key in REQUIRED_KEYS
@@ -606,73 +971,214 @@ def validate_signup():
 
     return None
 
-# 6. 고양이 로고 SVG
-CAT_SVG = """
-<svg viewBox="0 0 110 110"
-     xmlns="http://www.w3.org/2000/svg"
-     role="img"
-     aria-label="케찹레터 고양이">
+# 7. Supabase 회원가입
+def create_supabase_account():
 
-    <path
-        d="M20 50 L25 14 Q28 8 35 18
-           L43 29 Q55 26 67 29
-           L78 16 Q85 8 88 20
-           L92 51 Q101 86 71 91
-           Q40 99 21 80 Q10 68 20 50Z"
-        fill="#FFFFFF"
-        stroke="#E9282D"
-        stroke-width="3.5"
-        stroke-linejoin="round"
-    />
+    supabase = get_supabase()
 
-    <circle cx="43" cy="57" r="3.8"
-            fill="#E9282D"/>
+    name = st.session_state["signup_name"].strip()
 
-    <circle cx="68" cy="57" r="3.8"
-            fill="#E9282D"/>
+    email = st.session_state[
+        "signup_email"
+    ].strip().lower()
 
-    <path d="M52 67 L59 67 L55.5 71Z"
-          fill="#E9282D"/>
+    password = st.session_state["signup_password"]
 
-    <path
-        d="M55.5 71 Q49 78 45 71
-           M55.5 71 Q62 78 66 71"
-        fill="none"
-        stroke="#E9282D"
-        stroke-width="2.5"
-        stroke-linecap="round"
-    />
+    phone = re.sub(
+        r"\D",
+        "",
+        st.session_state["signup_phone"],
+    )
 
-    <circle cx="88" cy="79" r="14"
-            fill="#FFFFFF"
-            stroke="#E9282D"
-            stroke-width="3.5"/>
+    response = supabase.auth.sign_up({
+        "email": email,
+        "password": password,
+        "options": {
+            "data": {
+                "name": name,
+                "phone": phone,
+            }
+        },
+    })
 
-</svg>
-"""
+    return response
 
-# 7. 약관 안내 팝업
+# 8. 약관보기 팝업
 @st.dialog("약관 안내")
 def show_terms_dialog(term_name):
-    st.markdown(f"### {escape(term_name)}")
+
+    st.markdown(
+        f"### {escape(term_name)}"
+    )
 
     st.info(
-        "현재는 회원가입 화면 구현 단계입니다. "
         "정식 서비스 운영 전에 해당 약관의 "
         "확정된 전문을 등록해야 합니다."
     )
 
     st.caption(
-        "현재 화면의 동의 체크는 UI 상태만 관리하며 "
-        "서버에 동의 이력을 저장하지 않습니다."
+        "현재 약관 동의 이력의 별도 DB 저장 기능은 "
+        "연결되지 않았습니다."
     )
 
-# 8. 회원가입 화면
+# 9. 회원가입 결과 팝업
+@st.dialog(" ", width="small")
+def show_signup_success_dialog():
+
+    name = escape(
+        st.session_state.get(
+            "signup_result_name",
+            "회원",
+        )
+    )
+
+    status = st.session_state.get(
+        "signup_result_status",
+        "pending",
+    )
+
+    # 회원가입 완료
+    if status == "complete":
+
+        title_html = f"""
+        <div class="signup-celebrate-title">
+            축하합니다!<br>
+
+            <span class="signup-celebrate-name">
+                {name}
+            </span>님,<br>
+
+            회원가입이 완료되었습니다!
+        </div>
+        """
+
+        note_html = """
+        <div class="signup-celebrate-bottom-space"></div>
+        """
+
+        left_label = "로그아웃"
+        right_label = "계정/비밀번호 찾기"
+
+    # 이메일 인증 대기
+    else:
+
+        title_html = f"""
+        <div class="signup-celebrate-title">
+            축하합니다!<br>
+
+            <span class="signup-celebrate-name">
+                {name}
+            </span>님,<br>
+
+            이메일 인증을 진행해 주세요!
+        </div>
+        """
+
+        note_html = """
+        <div class="signup-celebrate-note">
+            입력하신 이메일에서 인증 메일을 확인해 주세요.<br>
+            인증을 완료하면 로그인할 수 있어요.
+        </div>
+
+        <div class="signup-celebrate-bottom-space"></div>
+        """
+
+        left_label = "홈으로"
+        right_label = "로그인하러 가기"
+
+    # 두 상태 공통 디자인
+    st.html(f"""
+    <div class="signup-celebrate">
+
+        <div class="signup-celebrate-logo">
+            {CAT_SVG}
+
+            <strong>CATCH UP</strong>
+        </div>
+
+        <div class="signup-celebrate-banner">
+            맞춤형 정책보기
+        </div>
+
+        {title_html}
+
+        {note_html}
+
+    </div>
+    """)
+
+    # 하단 메뉴
+    left_col, divider_col, right_col = st.columns(
+        [1, 0.12, 1.65],
+        gap="small",
+        vertical_alignment="center",
+    )
+
+    # 왼쪽 버튼
+    with left_col:
+
+        with st.container(key="signup_popup_left"):
+
+            if st.button(
+                left_label,
+                key=f"signup_popup_left_{status}",
+                use_container_width=True,
+            ):
+
+                if status == "complete":
+
+                    try:
+                        get_supabase().auth.sign_out()
+                    except Exception:
+                        logging.exception(
+                            "회원가입 후 로그아웃 오류"
+                        )
+
+                    st.session_state["cu_logged_in"] = False
+                    st.session_state["cu_user_id"] = None
+                    st.session_state["cu_user_email"] = None
+
+                    # 인증 상태가 남아 있는
+                    # Supabase 클라이언트 제거
+                    st.session_state.pop(
+                        "supabase_client",
+                        None,
+                    )
+
+                st.switch_page("app.py")
+
+    # 가운데 구분선
+    with divider_col:
+
+        st.html("""
+        <div class="signup-popup-divider">
+            |
+        </div>
+        """)
+
+    # 오른쪽 버튼
+    with right_col:
+
+        with st.container(key="signup_popup_right"):
+
+            if st.button(
+                right_label,
+                key=f"signup_popup_right_{status}",
+                use_container_width=True,
+            ):
+
+                # 홈으로 이동한 뒤 로그인 메뉴 이용
+                st.session_state["cu_login_view"] = "select"
+
+                st.switch_page("app.py")
+
+# 10. 회원가입 화면
 with st.container(key="catchup_signup_redesign"):
 
     # 상단 로고
     st.html(f"""
     <div class="signup-brand">
+
         <div class="signup-cat">
             {CAT_SVG}
         </div>
@@ -680,11 +1186,13 @@ with st.container(key="catchup_signup_redesign"):
         <div class="signup-brand-text">
             CATCH UP
         </div>
+
     </div>
     """)
 
     # 홈으로 돌아가기
     with st.container(key="signup_home_link"):
+
         st.page_link(
             "app.py",
             label="← 홈으로 돌아가기",
@@ -693,16 +1201,27 @@ with st.container(key="catchup_signup_redesign"):
     # 회원가입 제목
     st.html("""
     <div class="signup-heading">
+
         <h1>회원가입</h1>
 
         <p>
             매일 새로운 청년정책 소식과 함께,<br>
+
             나에게
-            <span class="signup-highlight">꼭 맞는 정보</span>를
-            받아보세요!
+            <span class="signup-highlight">
+                꼭 맞는 정보
+            </span>를 받아보세요!
         </p>
+
     </div>
     """)
+
+    # 이름
+    st.text_input(
+        "♙  이름",
+        placeholder="이름을 입력해 주세요",
+        key="signup_name",
+    )
 
     # 이메일
     st.text_input(
@@ -741,6 +1260,7 @@ with st.container(key="catchup_signup_redesign"):
     )
 
     with phone_col:
+
         st.text_input(
             "휴대폰 번호 입력",
             placeholder="01012345678",
@@ -749,7 +1269,9 @@ with st.container(key="catchup_signup_redesign"):
         )
 
     with verify_col:
+
         with st.container(key="signup_phone_verify"):
+
             verify_clicked = st.button(
                 "인증하기",
                 key="signup_verify_button",
@@ -757,6 +1279,7 @@ with st.container(key="catchup_signup_redesign"):
             )
 
     if verify_clicked:
+
         phone_digits = re.sub(
             r"\D",
             "",
@@ -767,14 +1290,16 @@ with st.container(key="catchup_signup_redesign"):
             r"01[016789]\d{7,8}",
             phone_digits,
         ):
+
             st.warning(
                 "올바른 휴대폰 번호를 입력해 주세요."
             )
+
         else:
+
             st.info(
-                "휴대폰 인증 기능은 준비 중입니다. "
-                "SMS 발송 및 인증번호 검증은 "
-                "아직 연결되지 않았습니다."
+                "휴대폰 번호 형식이 확인되었습니다. "
+                "실제 SMS 본인인증 기능은 아직 연결되지 않았습니다."
             )
 
     # 약관 제목
@@ -784,11 +1309,12 @@ with st.container(key="catchup_signup_redesign"):
     </div>
     """)
 
-    # 약관 동의 전체 그룹
+    # 약관 체크박스
     with st.container(key="signup_agreements"):
 
         # 모두 동의
         with st.container(key="signup_agree_all"):
+
             st.checkbox(
                 "모두 동의",
                 key="signup_all_agree",
@@ -797,6 +1323,7 @@ with st.container(key="catchup_signup_redesign"):
 
         # 만 14세 이상
         with st.container(key="signup_agree_row_age"):
+
             st.checkbox(
                 "만 14세 이상 가입 동의 (필수)",
                 key="signup_age_agree",
@@ -813,6 +1340,7 @@ with st.container(key="catchup_signup_redesign"):
             )
 
             with term_col:
+
                 st.checkbox(
                     "서비스 이용약관 동의 (필수)",
                     key="signup_terms_agree",
@@ -820,12 +1348,15 @@ with st.container(key="catchup_signup_redesign"):
                 )
 
             with view_col:
+
                 with st.container(key="terms_view_service"):
+
                     if st.button(
                         "약관보기",
                         key="view_service",
                         use_container_width=True,
                     ):
+
                         show_terms_dialog(
                             "서비스 이용약관"
                         )
@@ -840,6 +1371,7 @@ with st.container(key="catchup_signup_redesign"):
             )
 
             with term_col:
+
                 st.checkbox(
                     "개인정보처리방침 동의 (필수)",
                     key="signup_privacy_agree",
@@ -847,12 +1379,15 @@ with st.container(key="catchup_signup_redesign"):
                 )
 
             with view_col:
+
                 with st.container(key="terms_view_privacy"):
+
                     if st.button(
                         "약관보기",
                         key="view_privacy",
                         use_container_width=True,
                     ):
+
                         show_terms_dialog(
                             "개인정보처리방침"
                         )
@@ -867,6 +1402,7 @@ with st.container(key="catchup_signup_redesign"):
             )
 
             with term_col:
+
                 st.checkbox(
                     "마케팅 정보 수신 동의 (선택)",
                     key="signup_marketing_agree",
@@ -874,18 +1410,22 @@ with st.container(key="catchup_signup_redesign"):
                 )
 
             with view_col:
+
                 with st.container(key="terms_view_marketing"):
+
                     if st.button(
                         "약관보기",
                         key="view_marketing",
                         use_container_width=True,
                     ):
+
                         show_terms_dialog(
                             "마케팅 정보 수신 동의"
                         )
 
     # 회원가입 버튼
     with st.container(key="signup_submit"):
+
         submit_clicked = st.button(
             "회원가입",
             key="signup_submit_button",
@@ -893,18 +1433,103 @@ with st.container(key="catchup_signup_redesign"):
             type="primary",
         )
 
+    # 11. Supabase 회원가입 실행
     if submit_clicked:
+
         error = validate_signup()
 
         if error:
+
             st.warning(error)
+
         else:
-            st.info(
-                "이메일, 비밀번호, 휴대폰 번호 형식과 "
-                "필수 약관 동의가 확인되었습니다.\n\n"
-                "실제 계정 생성에는 휴대폰 인증과 "
-                "DB 저장 기능이 추가로 필요합니다."
-            )
+
+            try:
+
+                with st.spinner(
+                    "회원가입을 처리하고 있습니다..."
+                ):
+
+                    response = create_supabase_account()
+
+                if response.user is None:
+
+                    st.error(
+                        "회원가입 결과를 확인하지 못했습니다. "
+                        "다시 시도해 주세요."
+                    )
+
+                else:
+
+                    # 팝업에 보여줄 이름
+                    st.session_state[
+                        "signup_result_name"
+                    ] = st.session_state[
+                        "signup_name"
+                    ].strip()
+
+                    # 이메일 인증 대기 중
+                    if response.session is None:
+
+                        st.session_state[
+                            "signup_result_status"
+                        ] = "pending"
+
+                    # 인증 세션 생성됨
+                    else:
+
+                        st.session_state[
+                            "signup_result_status"
+                        ] = "complete"
+
+                        # 기존 navbar 로그인 상태 연결
+                        st.session_state[
+                            "cu_logged_in"
+                        ] = True
+
+                        st.session_state[
+                            "cu_user_id"
+                        ] = response.user.id
+
+                        st.session_state[
+                            "cu_user_email"
+                        ] = response.user.email
+
+                    # 비밀번호 입력값은
+                    # 다른 화면으로 이동하기 전까지
+                    # 세션 상태에 남아 있을 수 있으므로
+                    # 성공 후 즉시 비우는 대신
+                    # 팝업 완료 처리 시 삭제
+                    show_signup_success_dialog()
+
+            except Exception as e:
+
+                error_text = str(e).lower()
+
+                if "rate limit" in error_text:
+
+                    st.error(
+                        "인증 이메일 발송 한도에 도달했습니다. "
+                        "잠시 후 다시 시도해 주세요."
+                    )
+
+                elif "already registered" in error_text:
+
+                    st.warning(
+                        "이미 가입된 이메일입니다. "
+                        "로그인을 이용해 주세요."
+                    )
+
+                else:
+
+                    logging.exception(
+                        "회원가입 처리 오류"
+                    )
+
+                    st.error(
+                        "회원가입 처리 중 오류가 발생했습니다. "
+                        "입력한 정보와 Supabase 설정을 확인해 주세요."
+                    )
 
     # 하단 안내
     st.html("""
@@ -920,7 +1545,7 @@ with st.container(key="catchup_signup_redesign"):
     </div>
     """)
 
-    # 하단 고양이
+    # 하단 고양이 로고
     st.html(f"""
     <div class="signup-footer-cat">
         {CAT_SVG}

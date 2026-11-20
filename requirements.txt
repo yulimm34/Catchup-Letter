@@ -4,3 +4,6 @@ requests
 python-dotenv
 openai
 langgraph
+beautifulsoup4
+supabase
+playwright

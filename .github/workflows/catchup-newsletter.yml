@@ -1,0 +1,81 @@
+name: CATCH UP Newsletter
+
+on:
+  workflow_dispatch:
+    inputs:
+      check_at:
+        description: '읽기 전용 점검 시각 (KST; YYYY-MM-DDTHH:MM)'
+        required: true
+        default: '2026-12-01T08:00'
+        type: string
+  schedule:
+    - cron: '0 8,17 1,15 * *'
+      timezone: 'Asia/Seoul'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: catchup-newsletter-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  dry-run:
+    name: DB / Mail Agent read-only check
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: 'pip'
+          cache-dependency-path: requirements.txt
+      - name: Install project dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+          python -m pip install supabase python-dotenv openai
+      - name: Check existing Agent integration (no email, no DB writes)
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+          PYTHONUTF8: '1'
+          CHECK_AT: ${{ inputs.check_at }}
+        run: |
+          python -m scripts.newsletter_scheduler --check-agent --at "$CHECK_AT"
+
+  scheduled-send:
+    name: Send only when explicitly enabled
+    if: github.event_name == 'schedule' && vars.ENABLE_NEWSLETTER_AUTOSEND == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: 'pip'
+          cache-dependency-path: requirements.txt
+      - name: Install project dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+          python -m pip install supabase python-dotenv openai playwright
+          python -m playwright install --with-deps chromium
+      - name: Deliver newsletters using existing Mail Agent
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          MAIL_ADDRESS: ${{ secrets.MAIL_ADDRESS }}
+          MAIL_APP_PASSWORD: ${{ secrets.MAIL_APP_PASSWORD }}
+          MAIL_SMTP_HOST: smtp.gmail.com
+          MAIL_SMTP_PORT: '465'
+          PYTHONUTF8: '1'
+        run: python -m scripts.newsletter_scheduler --send-live

@@ -3,6 +3,10 @@
 venv/
 env/
 
+# Streamlit 비밀정보
+.streamlit/secrets.toml
+streamlit/secrets.toml
+
 # API 키 및 환경변수
 .env
 .env.*
@@ -43,3 +47,12 @@ Thumbs.db
 
 # 배포용 비밀 설정
 .streamlit/secrets.toml
+
+# 메일 발송 기록과 시험 소식지 (사용자 정보)
+data/mail_sent_log.json
+test_results/mail/data/
+out/
+data/
+
+
+.venv312/
