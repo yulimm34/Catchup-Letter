@@ -17,6 +17,10 @@
 import json
 import os
 
+from dotenv import load_dotenv
+
+load_dotenv()      # 화면(Streamlit)에서 먼저 불려도 .env 의 비밀 키를 읽고 연결하도록
+
 from src.agents_gayeong import region_names
 
 STORE_PATH = os.path.join("data", "policy_store_gayeong.json")
@@ -75,15 +79,28 @@ def _file_save(store):
 _client = None
 
 
+_agent_client = None
+
+
+def _env_file_value(name):
+    """.env 파일에 적힌 값을 직접 읽는다 (화면 코드가 환경 변수를 바꿔도 영향 없음)."""
+    from dotenv import dotenv_values, find_dotenv
+    return (dotenv_values(find_dotenv(usecwd=True)) or {}).get(name)
+
+
 def _db():
-    global _client
-    if _client is None:
+    """에이전트 전용 DB 연결. 저장 권한이 필요하므로 .env 파일의 비밀 키를 먼저 쓴다.
+    (다른 코드가 policy_store._client 를 공개 키 연결로 바꿔도 영향 없음)"""
+    global _agent_client
+    if _agent_client is None:
         from supabase import create_client
-        key = os.getenv("SUPABASE_SECRET_KEY") or os.getenv("SUPABASE_KEY")    # 새 키 이름도 인식
+        key = (_env_file_value("SUPABASE_SECRET_KEY") or os.getenv("SUPABASE_SECRET_KEY")
+               or os.getenv("SUPABASE_KEY"))
+        url = _env_file_value("SUPABASE_URL") or os.environ["SUPABASE_URL"]
         if not key:
             raise RuntimeError(".env 에 SUPABASE_SECRET_KEY(또는 SUPABASE_KEY)가 없습니다.")
-        _client = create_client(os.environ["SUPABASE_URL"], key)
-    return _client
+        _agent_client = create_client(url, key)
+    return _agent_client
 
 
 def _db_save(store):
