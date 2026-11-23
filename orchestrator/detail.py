@@ -13,12 +13,14 @@ from .common import FAILED, Progress, envelope, failure_text, safe_call
 
 def get_detail_summary(policy_id: str, client: Any = None, force: bool = False,
                        on_progress=None) -> dict:
-    p = Progress(sink=on_progress)
-    response = safe_call(
-        "summary", summary_agent.summarize_detail, progress=p,
-        policy_id=policy_id, client=client, on_progress=p.hook("summary"), force=force,
-    )
+    p = Progress(sink=on_progress, graph="detail", meta={"policy_id": policy_id, "force": force})
+    with p.node("summarize_detail") as box:
+        response = safe_call(
+            "summary", summary_agent.summarize_detail, progress=p,
+            policy_id=policy_id, client=client, on_progress=p.hook("summary"), force=force,
+        )
+        box["status"] = response.get("status")
     data = {**(response.get("data") or {}), "steps": p.steps}
     if response.get("status") == FAILED:
-        return envelope("orchestrator", FAILED, data, failure_text("AI 요약", response))
-    return envelope("orchestrator", response.get("status"), data, response.get("message", ""))
+        return p.finish(envelope("orchestrator", FAILED, data, failure_text("AI 요약", response)))
+    return p.finish(envelope("orchestrator", response.get("status"), data, response.get("message", "")))

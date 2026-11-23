@@ -6,6 +6,8 @@ refresh 가 failed 면 요약은 하지 않는다. 저장된 정책이 없으니
 그날 검색은 전날 저장분을 쓰게 되므로 그 사실을 기록해 화면에 알린다.
 """
 
+import os
+import time
 from typing import Any, Optional, TypedDict
 
 from langgraph.graph import StateGraph, START, END
@@ -13,9 +15,11 @@ from langgraph.graph import StateGraph, START, END
 from src.agents_gayeong import refresh as refresh_mod
 from src.agents_gayeong import summary_agent
 
-from ..common import SUCCESS, FAILED, Progress, envelope, failure_text, safe_call
+from ..common import (SUCCESS, FAILED, WARN, Progress, envelope, error_kind, explain_error,
+                      failure_text, logged_node, safe_call)
 
 MAX_RETRY = 1  # refresh 실패 시 재시도 횟수
+NET_BACKOFF = float(os.getenv("ORCH_NET_BACKOFF", "2"))  # 네트워크 오류면 쉬었다가 재시도
 
 
 class CollectState(TypedDict, total=False):
@@ -33,6 +37,11 @@ def _progress(state: CollectState) -> Progress:
     return state.get("progress") or Progress()
 
 
+def _p(state, *_, **__) -> Progress:
+    return _progress(state)
+
+
+@logged_node("refresh", _p)
 def refresh_node(state: CollectState) -> dict:
     p = _progress(state)
     response = safe_call(
@@ -44,13 +53,20 @@ def refresh_node(state: CollectState) -> dict:
     return {"refresh_response": response, "retry_count": state.get("retry_count", 0)}
 
 
+@logged_node("retry", _p)
 def retry_node(state: CollectState) -> dict:
     p = _progress(state)
     count = state.get("retry_count", 0) + 1
-    p.note("orchestrator", "retry", f"수집에 실패해 다시 시도합니다. ({count}/{MAX_RETRY})")
+    kind = error_kind(state.get("refresh_response") or {})
+    wait = NET_BACKOFF if kind == "network" else 0
+    p.note("orchestrator", "retry",
+           f"수집에 실패해 다시 시도합니다. ({count}/{MAX_RETRY}) · 오류종류={kind}"
+           + (f" · {wait:g}초 대기" if wait else ""), level=WARN, error_kind=kind)
+    time.sleep(wait)
     return {"retry_count": count}
 
 
+@logged_node("summarize", _p)
 def summarize_node(state: CollectState) -> dict:
     p = _progress(state)
     needed = (state["refresh_response"].get("data") or {}).get("needs_summary", 0)
@@ -66,6 +82,7 @@ def summarize_node(state: CollectState) -> dict:
     return {"summary_response": response}
 
 
+@logged_node("finish", _p)
 def finish_node(state: CollectState) -> dict:
     p = _progress(state)
     refreshed = state.get("refresh_response") or {}
@@ -126,11 +143,17 @@ def build_collect_graph():
 def run_daily_collect(fetch_youth: bool = True, summary_limit: Optional[int] = None,
                       client: Any = None, on_progress=None) -> dict:
     """스케줄러(또는 수동 실행)가 부르는 입구."""
-    progress = Progress(sink=on_progress)
-    result = build_collect_graph().invoke({
-        "fetch_youth": fetch_youth,
-        "summary_limit": summary_limit,
-        "client": client,
-        "progress": progress,
-    })
-    return result["final"]
+    progress = Progress(sink=on_progress, graph="collect",
+                        meta={"fetch_youth": fetch_youth, "summary_limit": summary_limit})
+    try:
+        result = build_collect_graph().invoke({
+            "fetch_youth": fetch_youth,
+            "summary_limit": summary_limit,
+            "client": client,
+            "progress": progress,
+        })
+    except Exception as error:
+        progress.note("orchestrator", "error", f"수집 그래프 예외: {explain_error(error)}")
+        return progress.finish(envelope("orchestrator", FAILED, {"steps": progress.steps},
+                                        f"수집 중 오류가 생겼습니다: {explain_error(error)}"))
+    return progress.finish(result["final"])

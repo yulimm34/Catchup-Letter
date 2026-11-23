@@ -19,7 +19,7 @@ from langgraph.types import interrupt
 
 from src.agents_mail import mail_agent
 
-from ..common import SUCCESS, FAILED, Progress, envelope, failure_text
+from ..common import SUCCESS, FAILED, Progress, envelope, failure_text, logged_node
 
 
 class MailState(TypedDict, total=False):
@@ -40,6 +40,11 @@ def _progress(config) -> Progress:
     return ((config or {}).get("configurable") or {}).get("progress") or Progress()
 
 
+def _p(state, config=None, *_, **kwargs) -> Progress:
+    return _progress(config if config is not None else kwargs.get("config"))
+
+
+@logged_node("draft", _p)
 def draft_node(state: MailState, config=None) -> dict:
     p = _progress(config)
     p.note("orchestrator", "drafting", "소식지에 넣을 정책을 고르고 초안을 만드는 중입니다.")
@@ -71,6 +76,7 @@ def approval_node(state: MailState, config=None) -> dict:
     return {"approval": answer or {}}
 
 
+@logged_node("send", _p)
 def send_node(state: MailState, config=None) -> dict:
     p = _progress(config)
     approval = state.get("approval") or {}
@@ -85,6 +91,7 @@ def send_node(state: MailState, config=None) -> dict:
     return {"final": _wrap(response, p, "발송")}
 
 
+@logged_node("skip", _p)
 def skip_node(state: MailState, config=None) -> dict:
     """보낼 것이 없거나 초안 생성이 실패한 경우 — 승인 단계로 가지 않는다."""
     p = _progress(config)
@@ -137,7 +144,9 @@ def start_newsletter(user: dict, scraps: list, policies: list, settings: dict = 
     반환: {"status": "waiting"|..., "ask": 승인 화면에 보여줄 내용, "final": 보낼 것이 없을 때}
     """
     graph = graph or build_mail_graph()
-    config = {"configurable": {"thread_id": thread_id, "progress": Progress(sink=on_progress)}}
+    progress = Progress(sink=on_progress, graph="mail.start",
+                        meta={"thread_id": thread_id, "scraps": len(scraps or []), "render": render})
+    config = {"configurable": {"thread_id": thread_id, "progress": progress}}
     paused = graph.invoke({
         "user": user, "scraps": scraps, "policies": policies,
         "settings": settings, "base_date": base_date, "client": client, "mock": mock,
@@ -145,8 +154,11 @@ def start_newsletter(user: dict, scraps: list, policies: list, settings: dict = 
     }, config)
     pending = paused.get("__interrupt__")
     if pending:
-        return {"status": "waiting", "ask": pending[0].value, "graph": graph}
-    return {"status": "done", "final": paused.get("final"), "graph": graph}
+        progress.finish(envelope("orchestrator", "waiting", {}, "발송 승인 대기"))
+        return {"status": "waiting", "ask": pending[0].value, "graph": graph,
+                "run_id": progress.run_id}
+    final = progress.finish(paused.get("final") or {})
+    return {"status": "done", "final": final, "graph": graph, "run_id": progress.run_id}
 
 
 def approve_newsletter(approved: bool, approver: str, thread_id: str = "default",
@@ -155,6 +167,8 @@ def approve_newsletter(approved: bool, approver: str, thread_id: str = "default"
     from langgraph.types import Command
 
     graph = graph or build_mail_graph()
-    config = {"configurable": {"thread_id": thread_id, "progress": Progress(sink=on_progress)}}
+    progress = Progress(sink=on_progress, graph="mail.approve",
+                        meta={"thread_id": thread_id, "approved": approved, "approver": approver})
+    config = {"configurable": {"thread_id": thread_id, "progress": progress}}
     result = graph.invoke(Command(resume={"approved": approved, "approver": approver}), config)
-    return result["final"]
+    return progress.finish(result["final"])

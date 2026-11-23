@@ -31,13 +31,14 @@ from datetime import datetime
 
 from dotenv import load_dotenv
 
-from src.agents_gayeong import eunpyeong_source, policy_store, region_names, schema, youth_source
+from src.agents_gayeong import eunpyeong_source, policy_store, region_names, schema, welfare_source, myhome_source, youth_source
 
 load_dotenv()
 
 YOUTH = "온통청년"
 LOCAL = eunpyeong_source.SOURCE_NAME
-
+WELFARE = welfare_source.SOURCE_NAME
+MYHOME = myhome_source.SOURCE_NAME
 # 수집 범위 (페르소나 기준: 이하영 서울 은평구, 최승빈 경기 고양시)
 #   서울·경기 청년이 대상에 들어가는 정책만 저장한다.
 #     - 서울특별시·경기도(와 그 안의 구·시·군) 정책
@@ -52,7 +53,17 @@ INCLUDE_UNKNOWN_REGION = os.getenv("INCLUDE_UNKNOWN_REGION", "false").lower() ==
 TRIM_REGION_TO_SCOPE = os.getenv("TRIM_REGION_TO_SCOPE", "false").lower() == "true"     # true 면 여러 시·도 정책의 지역을 서울·경기만 남김
 
 
+# 수집에서 뺄 온통청년 정책 (팀 확인 2026-11-24)
+#   신청해서 받는 지원이 아닌 시스템 개선·정보 제공 사업
+YOUTH_EXCLUDE_IDS = {
+    "20250618005400111005",   # 주거포털 마이홈 개선
+    "20260921005400113466",   # [마이홈포털] 온라인 기반 주거 정보 전달 및 상담서비스 제공
+}
+
+
 def in_scope(policy):
+    if policy.get("policy_id") in YOUTH_EXCLUDE_IDS:
+        return False
     if not TARGET_SIDOS:
         return True
     return region_names.in_scope(policy.get("region"), TARGET_SIDOS, INCLUDE_NATIONWIDE, INCLUDE_UNKNOWN_REGION)
@@ -211,7 +222,78 @@ def refresh(client=None, on_progress=None, fetch_youth=True):
     report("local_done", f"{LOCAL} {fresh}건 새로 정리, {reused}건 재사용"
                          + (f" (전날 유지 {len(kept_ids)}건)" if kept_ids else ""))
 
-    # 3. 전체 교체 저장 ---------------------------------------------------------
+
+    # 3. 지자체 복지서비스 API: 경기도 주거 정책 (2번 페르소나용) ------------------
+    #    본문이 전날과 같으면 LLM 을 다시 부르지 않고 전날 정리 결과를 쓴다.
+    #    목록을 끝까지 받지 못하면 이 출처는 전날 정책을 그대로 유지한다.
+    yesterday_welfare = {p["policy_id"]: p for p in yesterday_by_source.get(WELFARE, [])}
+    if welfare_source.enabled():
+        report("welfare_start", f"{WELFARE}에서 경기도 주거 정책을 받는 중입니다.")
+        w_fresh, w_reused, w_failed, w_kept = 0, 0, 0, []
+        try:
+            items, complete, reason = welfare_source.fetch_list()
+        except Exception as error:
+            items, complete, reason = [], False, f"목록 실패: {error}"
+        if complete:
+            for item in items[:welfare_source.MAX_DETAILS]:
+                pid = welfare_source.ID_PREFIX + item["servId"]
+                try:
+                    raw_text = welfare_source.detail_text(item, welfare_source.fetch_detail(item["servId"]))
+                    old = yesterday_welfare.get(pid)
+                    if old and old.get("raw_text") == raw_text:
+                        if is_current(old):
+                            today.append(old)                   # 본문이 그대로면 전날 정리 결과 재사용
+                        w_reused += 1
+                        continue
+                    if client is None:
+                        from openai import OpenAI
+                        client = OpenAI()
+                    fields = eunpyeong_source.extract_fields(raw_text, client)
+                    policy = schema.finalize(welfare_source.to_common(item, raw_text, fields))
+                    if is_current(policy):
+                        today.append(policy)
+                    w_fresh += 1
+                except Exception as error:
+                    print(f"  [갱신] {WELFARE} 상세 실패: {pid} ({error})")
+                    w_failed += 1
+                    if pid in yesterday_welfare:
+                        today.append(yesterday_welfare[pid])    # 이 정책만 전날 유지
+                        w_kept.append(pid)
+            sources[WELFARE] = {"count": w_fresh + w_reused + len(w_kept), "replaced": not w_kept,
+                                "note": f"{reason} · 새로 정리 {w_fresh}건, 재사용 {w_reused}건"
+                                        + (f", 실패 {w_failed}건" if w_failed else "")}
+            report("welfare_done", f"{WELFARE} {w_fresh}건 새로 정리, {w_reused}건 재사용"
+                                   + (f", 실패 {w_failed}건" if w_failed else ""))
+        else:
+            kept = list(yesterday_welfare.values())
+            today += kept
+            sources[WELFARE] = {"count": len(kept), "replaced": False,
+                                "note": f"{reason} · 전날 {len(kept)}건 유지"}
+            report("welfare_kept", f"{WELFARE} 목록을 받지 못해 전날 정책 {len(kept)}건을 유지합니다.")
+
+
+    # 4. 마이홈포털 모집공고 API: 고양시 공공임대 공고 (2번 페르소나용, LLM 없이 코드로 정리) ----------
+    #    목록을 끝까지 받지 못하면 이 출처는 전날 공고를 그대로 유지한다.
+    if myhome_source.enabled():
+        report("myhome_start", f"{MYHOME}에서 고양시 공공임대 모집공고를 받는 중입니다.")
+        try:
+            notices, complete, reason = myhome_source.fetch_policies()
+        except Exception as error:
+            notices, complete, reason = [], False, f"수집 실패: {error}"
+        if complete:
+            fresh = [schema.finalize(p) for p in notices]
+            kept_now = [p for p in fresh if is_current(p)]
+            today += kept_now
+            sources[MYHOME] = {"count": len(kept_now), "replaced": True,
+                               "note": reason + f" · 지난해 공고 {len(fresh) - len(kept_now)}건 제외"}
+            report("myhome_done", f"{MYHOME} 공고 {len(kept_now)}건 저장 ({reason})")
+        else:
+            kept = yesterday_by_source.get(MYHOME, [])
+            today += kept
+            sources[MYHOME] = {"count": len(kept), "replaced": False, "note": f"{reason} · 전날 {len(kept)}건 유지"}
+            report("myhome_kept", f"{MYHOME} 공고를 받지 못해 전날 {len(kept)}건을 유지합니다.")
+
+    # 5. 전체 교체 저장 ---------------------------------------------------------
     unique, kept_summaries = {}, 0
     yesterday_by_id = {p["policy_id"]: p for p in yesterday.get("policies", [])}
     for policy in today:
