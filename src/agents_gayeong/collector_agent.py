@@ -116,7 +116,7 @@ TOOLS = [
 def search_youth_policies(keyword, region):
     if USE_SAMPLE_YOUTH:
         return sample_sources.search_samples(sample_sources.YOUTH_SAMPLES, keyword)
-    return policy_store.search_policies(keyword, region=region, source="온통청년")
+    return policy_store.search_policies(keyword, region=region)   # 모든 출처(온통청년·은평구청·지자체복지서비스·마이홈포털)
 
 
 def search_eunpyeong_policies(keyword):
@@ -166,6 +166,7 @@ def run_tool(name, args, store, state):
         report("searching_youth", f"저장된 온통청년 정책에서 '{args['keyword']}' 관련 정책을 찾는 중입니다.")
         results = search_youth_policies(args["keyword"], args["region"])
         state["checked_sources"].add("온통청년")
+        state["checked_sources"].update(p.get("source") for p in results if p.get("source"))
         if results:
             report("searched_youth", f"온통청년에서 {len(results)}건을 확인했습니다. 관련 있는 정책인지 살펴보는 중입니다.")
         else:

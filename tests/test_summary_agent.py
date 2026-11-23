@@ -98,8 +98,16 @@ class SummaryAgentTest(unittest.TestCase):
 
         sa.summarize_one_liners(client=FakeLLM(sequence(wrong, wrong)), only_missing=False)  # 끝까지 틀림 (다시 만들기)
         summary = policy_store.get_policy("EP-4645")["summary"]
-        self.assertEqual(summary["one_liner_status"], "fallback")
-        self.assertTrue(summary["한줄요약"].startswith("당해연도에 응시한"))   # 원문 일부로 대신
+        self.assertEqual(summary["one_liner_status"], "ready")             # 원문에 없는 숫자만 빼고 AI 요약 사용
+        self.assertNotIn("20만원", summary["한줄요약"])
+        self.assertIn("응시료", summary["한줄요약"])
+
+        no_source = {"한줄요약": "자격증 응시료 지원", "근거": "원문에 전혀 없는 문장입니다"}   # 근거가 원문에 없으면
+        sa.summarize_one_liners(client=FakeLLM(sequence(no_source, no_source)), only_missing=False)
+        summary = policy_store.get_policy("EP-4645")["summary"]
+        self.assertEqual(summary["one_liner_status"], "fallback")          # 지어내지 않고 원문 일부로 대신
+        self.assertTrue(summary["한줄요약"].startswith("당해연도에 응시한"))
+        self.assertNotIn("…", summary["한줄요약"])                         # 말줄임표 없이 끊김
 
     def test_one_liner_failure_of_one_does_not_stop_others(self):
         self.save([make_policy("P1", "정책 일"), make_policy("P2", "정책 이")])

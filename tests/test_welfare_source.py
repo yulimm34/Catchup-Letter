@@ -14,7 +14,7 @@ from types import SimpleNamespace as NS
 from src.agents_gayeong import eunpyeong_source, policy_store, refresh, welfare_source, youth_source
 
 LIST_XML = """<?xml version="1.0" encoding="UTF-8"?>
-<wantedList><totalCount>4</totalCount><pageNo>1</pageNo><numOfRows>100</numOfRows><resultCode>0</resultCode>
+<wantedList><totalCount>5</totalCount><pageNo>1</pageNo><numOfRows>100</numOfRows><resultCode>0</resultCode>
 <servList><servId>WLF001</servId><servNm>고양시 청년 월세 지원</servNm><ctpvNm>경기도</ctpvNm><sggNm>고양시</sggNm>
  <intrsThemaNmArray>주거</intrsThemaNmArray><bizChrDeptNm>고양시 청년정책과</bizChrDeptNm></servList>
 <servList><servId>WLF002</servId><servNm>경기도 신혼부부 전세자금 이자 지원</servNm><ctpvNm>경기도</ctpvNm><sggNm></sggNm>
@@ -23,6 +23,8 @@ LIST_XML = """<?xml version="1.0" encoding="UTF-8"?>
  <intrsThemaNmArray>주거</intrsThemaNmArray></servList>
 <servList><servId>WLF004</servId><servNm>고양시 청년 취업 상담</servNm><ctpvNm>경기도</ctpvNm><sggNm>고양시</sggNm>
  <intrsThemaNmArray>일자리</intrsThemaNmArray></servList>
+<servList><servId>WLF005</servId><servNm>장애인직업재활시설 근로보조수당 지원</servNm><ctpvNm>경기도</ctpvNm><sggNm>고양시</sggNm>
+ <intrsThemaNmArray>주거,일자리</intrsThemaNmArray></servList>
 </wantedList>"""
 
 DETAIL_XML = """<?xml version="1.0" encoding="UTF-8"?>
@@ -89,6 +91,13 @@ class WelfareSourceTest(unittest.TestCase):
         self.assertEqual((policy["apply_start"], policy["apply_end"]), ("2026-03-01", "2026-12-31"))
         self.assertEqual(policy["details"]["문의처"], "고양시 청년정책과")
         self.assertIn("지원대상: 고양시에 거주하는", raw)
+
+    def test_closed_in_name(self):
+        item = {"servId": "WLF00004692", "servNm": "청년 주거금융지원(고양 청년둥지론) - 신청 마감",
+                "ctpvNm": "경기도", "sggNm": "고양시"}
+        policy = welfare_source.to_common(item, "원문", {**FIELDS, "apply_type": "기간"})
+        self.assertEqual(policy["title"], "청년 주거금융지원(고양 청년둥지론)")
+        self.assertEqual(policy["apply_type"], "마감")
 
     def test_disabled_in_file_mode(self):
         self.assertFalse(welfare_source.enabled())          # 테스트(파일 모드)에서는 실제 API 를 부르지 않음
