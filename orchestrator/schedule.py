@@ -27,9 +27,8 @@ def show(event: dict) -> None:
 def run_once(use_cache: bool = False, summary_limit: int = None) -> dict:
     started = datetime.now(schema.KST)
     print(f"[{started:%Y-%m-%d %H:%M:%S}] 수집 그래프 실행")
-    result = run_daily_collect(
-        fetch_youth=not use_cache, summary_limit=summary_limit, on_progress=show,
-    )
+    # 진행 문구는 실행 로그(run_log)가 시각·레벨과 함께 콘솔에 찍는다
+    result = run_daily_collect(fetch_youth=not use_cache, summary_limit=summary_limit)
     print(f"  결과: {result['status']} · {result['message']}")
     return result
 
@@ -62,6 +61,11 @@ def main() -> int:
             run_once(args.use_cache, args.limit)
         except Exception as error:  # 하루 실패가 다음 날 실행을 막지 않도록
             print(f"  실행 중 오류: {error}")
+        try:  # 밤사이 끊겨서 못 올린 로그가 있으면 올린다
+            from orchestrator.run_log import sync_pending
+            sync_pending()
+        except Exception:
+            pass
 
 
 if __name__ == "__main__":

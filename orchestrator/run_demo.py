@@ -22,7 +22,7 @@ def demo_search():
     print(LINE)
     print("1) 검색 그래프 — 비로그인 사용자가 조건만 넣고 검색")
     guest = {"user_type": "guest", "region": "서울특별시 은평구", "employment": ["미취업자"]}
-    result = run_search(guest, keyword="", mode="fast", on_progress=show)
+    result = run_search(guest, keyword="", mode="fast")  # 진행 로그는 run_log 가 출력
     print(f"\n   상태: {result['status']}")
     print(f"   메시지: {result['message']}")
     results = (result.get("data") or {}).get("results") or []
@@ -55,7 +55,6 @@ def demo_mail():
         user=user, scraps=scraps, policies=policies,
         settings={"enabled": True}, thread_id="demo-01",
         mock=True,  # LLM 없이 규칙으로만 고른다
-        on_progress=show,
     )
 
     if started["status"] != "waiting":
