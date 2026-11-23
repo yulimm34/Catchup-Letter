@@ -2588,6 +2588,20 @@ with st.container(key="catchup_mypage"):
                         "수신 거부를 해제하고 저장하면 "
                         "이메일 수신에 동의한 것으로 처리돼요."
                     )
+                    st.markdown(
+                        """
+                        <div style="display:flex;align-items:center;gap:8px;margin:14px 4px 6px;
+                                    font-size:13px;color:#536B85;">
+                        <span style="display:inline-flex;align-items:center;justify-content:center;
+                                    width:18px;height:18px;border-radius:50%;background:#F4403D;
+                                    color:#fff;font-size:12px;font-weight:800;flex:none;">!</span>
+                        개인정보 설정 - 나의 조건 설정을 모두 설정하셔야 맞춤 레터가 발송됩니다.
+                        </div>
+                        """,
+                        unsafe_allow_html=True,
+                    )
+
+                    
 
                 # 5. 하단 버튼
                 reset_col, save_col = st.columns(

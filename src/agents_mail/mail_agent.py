@@ -1,14 +1,23 @@
 """메일 발송 에이전트 (담당: 김예원)
 
 로그인한 사용자에게 맞춤 소식지(이미지 한 장)를 만들어, 사람이 승인한 뒤에만 보낸다.
-소식지 = 스크랩한 정책 절반 + AI 맞춤 추천 절반.
+소식지 = 사용자가 내 정책함에 저장(스크랩)한 정책이 먼저, 모자라면 AI 맞춤 추천으로 채움.
 정책 개수는 마이페이지 소식지 유형(layout_3 / layout_4 / layout_5)을 따른다.
+이름·이메일·저장 정책은 오케스트레이터(스케줄러)가 로그인 사용자 정보로 넘겨준다.
+
+발송 조건 (하나라도 빠지면 보내지 않음 = decision "skip")
+  1. 회원가입한 회원 (이메일 있음)
+  2. 내 정책함에 저장(스크랩)한 정책이 있음
+  3. 마이페이지 소식지 설정(주기·레이아웃·수신시간) + 수신 동의   ← 스케줄러가 확인
+  4. 개인정보 설정 > 나의 조건 8개 모두 설정
+     (지역, 생년월일, 혼인여부, 연소득, 학력, 취업상태, 특화분야, 관심분야)
 후보가 모자라면 있는 만큼(최소 3개) 넣고, 3개도 안 되면 보내지 않는다.
 
 흐름
   1. 후보 모으기 (코드)        스크랩 정책 + 내 조건으로 빠른 검색한 추천 후보. 이미 보낸 정책은 제외
                                 (단, 스크랩 정책이 7일 안에 마감되면 다시 알려 줌)
-  2. 재확인 (매칭 에이전트)    후보를 정밀 판정으로 다시 확인. 미충족·모집 종료 탈락
+  2. 재확인 (매칭 에이전트)    후보를 정밀 판정으로 다시 확인. 모집 종료 탈락,
+                                미충족은 AI 추천만 탈락 (저장한 정책은 일치율을 보여 주고 남김)
   3. 판단 (LLM + 코드 규칙)     보낼지 말지, 무엇을, 어떤 순서로. 개수는 레이아웃 값. 결과는 코드가 다시 검사
   4. 소식지 만들기 (코드)       카드 내용·신청기간·조건 일치율은 정책 데이터에서만 가져옴 (LLM 이 쓰지 않음)
   5. 사람 승인 (코드로 강제)    approved=True 가 아니면 발송 함수가 동작하지 않음
@@ -87,6 +96,74 @@ def sent_ids(log, user_id):
 
 
 # ---------------------------------------------------------------
+# 0. 발송 조건: 나의 조건 8개
+# ---------------------------------------------------------------
+
+def _raw_conditions(user):
+    """마이페이지 '나의 조건 설정'에 저장된 값 그대로 (스케줄러가 user["raw_conditions"]로 넘김).
+    없으면 매칭용으로 바뀐 값에서 가져온다."""
+    raw = user.get("raw_conditions")
+    if isinstance(raw, dict):
+        return raw
+    income = user.get("income_range") or {}
+    return {"region": user.get("region"), "birthdate": user.get("birth_date"), "marital": user.get("marital"),
+            "income_min": income.get("min"), "income_max": income.get("max"),
+            "education": user.get("education"), "employment": user.get("employment"),
+            "special": user.get("special_target"), "interests": user.get("categories") or user.get("interest_category")}
+
+
+def _filled(value):
+    if value is None:
+        return False
+    if isinstance(value, str):
+        return value.strip() != ""
+    if isinstance(value, (list, tuple, set)):
+        return any(_filled(v) for v in value)
+    return True  # 숫자 0 도 '설정함'
+
+
+def missing_conditions(user):
+    """비어 있는 '나의 조건' 항목 이름 목록. '제한없음', '전체', 연소득 0 은 설정한 것으로 본다."""
+    raw = _raw_conditions(user)
+    checks = [("지역", raw.get("region")), ("생년월일", raw.get("birthdate")), ("혼인여부", raw.get("marital")),
+              ("연소득", [raw.get("income_min"), raw.get("income_max")]), ("학력", raw.get("education")),
+              ("취업상태", raw.get("employment")), ("특화분야", raw.get("special")),
+              ("관심분야", raw.get("interests"))]
+    return [label for label, value in checks if not _filled(value)]
+
+
+def _as_list(value):
+    if value is None:
+        return []
+    return [str(v) for v in (value if isinstance(value, (list, tuple)) else [value]) if str(v).strip()]
+
+
+def condition_chips(user, base):
+    """소식지 맨 위 큰 칸 아래에 보여 줄 '나의 조건' 칩 (예: 서울, 만 28세, 미혼, 연소득 0원 ...).
+    '제한없음'·'전체'는 조건이 아니므로 칩에서 뺀다."""
+    raw = _raw_conditions(user)
+    chips = []
+    if _filled(raw.get("region")) and raw.get("region") != "전체":
+        chips.append(str(raw["region"]))
+    birth = str(raw.get("birthdate") or "")[:10]
+    try:
+        born = date.fromisoformat(birth)
+        chips.append(f"만 {base.year - born.year - ((base.month, base.day) < (born.month, born.day))}세")
+    except ValueError:
+        pass
+    if _filled(raw.get("marital")) and raw.get("marital") not in ("무관", "제한없음"):
+        chips.append(str(raw["marital"]))
+    low, high = raw.get("income_min"), raw.get("income_max")
+    if low is not None or high is not None:
+        def won(v):
+            return "0원" if not v else f"{int(v):,}만 원"
+        chips.append(f"연소득 {won(low)}" if (low or 0) == (high or 0) else f"연소득 {won(low)}~{won(high)}")
+    for key in ("education", "employment", "special", "interests"):
+        chips += [v for v in _as_list(raw.get(key)) if v not in ("제한없음", "전체")]
+    return list(dict.fromkeys(chips))
+
+
+# ---------------------------------------------------------------
 # 1. 후보 모으기
 # ---------------------------------------------------------------
 
@@ -150,13 +227,17 @@ def match_score(result):
     return round(passed / len(checked) * 100), f"확인한 조건 {len(checked)}개 중 {passed}개 일치"
 
 
-def recheck(user, pool, base, client=None, mock=None):
+def recheck(user, pool, base, client=None, mock=None, keep=()):
+    """keep: 미충족이어도 남길 정책 id (사용자가 직접 저장한 정책)"""
     if not pool:
         return {}
     response = matching.match(match_conditions(user), pool, mode="precise", base_date=base, client=client, mock=mock)
+    keep = set(keep)
     checked = {}
     for r in response["data"]["results"]:
-        if r["judgement"] == matching.J_NO or r["apply_status"] == matching.CLOSED:
+        if r["apply_status"] == matching.CLOSED:
+            continue
+        if r["judgement"] == matching.J_NO and r["policy_id"] not in keep:
             continue
         score, note = match_score(r)
         checked[r["policy_id"]] = {**r, "score": score, "score_note": note}
@@ -171,7 +252,7 @@ SYSTEM_PROMPT = """너는 청년정책 소식지 편집 에이전트다. 후보 
 
 규칙
 - 입력의 count 개수만큼 고른다. 후보가 count 보다 적으면 있는 만큼 고른다.
-- 스크랩(origin=스크랩)과 AI 추천(origin=AI 추천)을 되도록 절반씩 섞는다.
+- 사용자가 저장한 스크랩(origin=스크랩) 정책을 먼저 모두 넣고, 자리가 남을 때만 AI 추천(origin=AI 추천)으로 채운다.
 - 마감이 가까운 정책(d_day 가 작은 것)을 앞에 둔다. 조건 일치율(score)이 높은 정책을 우선한다.
 - 맨 앞 정책은 소식지 맨 위 큰 칸에 들어간다. 사용자에게 가장 잘 맞는 정책을 맨 앞에 둔다.
 - 후보 대부분이 일치율이 낮아 사용자에게 도움이 안 된다고 판단되면 decision 을 "skip" 으로 하고 이유를 쓴다.
@@ -197,33 +278,29 @@ def call_llm(candidates, client=None, count=TARGET_ITEMS):
 def mock_decide(candidates, count=TARGET_ITEMS):
     scraps = [c["id"] for c in candidates if c["origin"] == "스크랩"]
     ais = [c["id"] for c in candidates if c["origin"] != "스크랩"]
-    picks = []
-    while (scraps or ais) and len(picks) < count:
-        for pool in (scraps, ais):
-            if pool and len(picks) < count:
-                picks.append(pool.pop(0))
-    return {"decision": "send", "reason": "MOCK: 스크랩과 추천을 번갈아 골랐습니다.", "picks": picks}
+    picks = (scraps + ais)[:count]
+    return {"decision": "send", "reason": "MOCK: 저장한 정책을 먼저 넣고 남은 자리를 추천으로 채웠습니다.", "picks": picks}
 
 
 def _balanced_fill(picks, candidates, count=TARGET_ITEMS):
-    """LLM 이 고른 결과를 레이아웃 개수(후보가 모자라면 있는 만큼)에 맞추고, 스크랩·추천 절반씩에 가깝게 맞춘다."""
+    """LLM 이 고른 결과를 레이아웃 개수(후보가 모자라면 있는 만큼)에 맞춘다.
+    저장한 정책(스크랩)을 먼저 모두 넣고, 남는 자리만 AI 추천으로 채운다. 순서는 LLM 이 정한 순서를 따른다."""
     origin = {c["id"]: c["origin"] for c in candidates}
     order = [c["id"] for c in candidates]  # 이미 마감 임박·일치율 순으로 정렬됨
-    picks = [p for p in dict.fromkeys(picks) if p in origin][:count]
+    picks = [p for p in dict.fromkeys(picks) if p in origin]
     target = min(count, len(order))
-    for side in ("스크랩", "AI 추천"):  # 한쪽이 절반을 넘지 않게
-        limit = math.ceil(target / 2)
-        others_left = [i for i in order if i not in picks and origin[i] != side]
-        while sum(1 for p in picks if origin[p] == side) > limit and others_left:
-            drop = next(p for p in reversed(picks) if origin[p] == side)
-            picks[picks.index(drop)] = others_left.pop(0)
-    for i in order:  # 부족하면 순서대로 채움
-        if len(picks) >= target:
-            break
-        if i not in picks:
-            picks.append(i)
+
+    def ranked(is_scrap):
+        mine = [p for p in picks if (origin[p] == "스크랩") == is_scrap]
+        return mine + [i for i in order if (origin[i] == "스크랩") == is_scrap and i not in mine]
+
+    scraps = ranked(True)[:target]
+    ais = ranked(False)[:target - len(scraps)]
+    chosen = set(scraps + ais)
+    final = [p for p in picks if p in chosen]
+    final += [i for i in order if i in chosen and i not in final]
     rank = {i: n for n, i in enumerate(order)}
-    return picks, rank
+    return final, rank
 
 
 def decide(candidates, client=None, mock=None, count=TARGET_ITEMS):
@@ -320,12 +397,21 @@ def run_mail_agent(user, scraps, policies, settings=None, sent_log=None, base_da
             return envelope("success", {**empty, "reason": "소식지 수신을 거부한 사용자입니다."}, "보내지 않음")
         if not user.get("email"):
             return envelope("failed", {**empty, "reason": "이메일 주소가 없습니다."}, "보내지 않음")
+        if not scraps:
+            reason = "내 정책함에 저장한 정책이 없습니다."
+            return envelope("success", {**empty, "reason": reason}, f"보내지 않음: {reason}")
+        missing = missing_conditions(user)
+        if missing:
+            reason = f"나의 조건 설정이 완료되지 않았습니다: {', '.join(missing)}"
+            return envelope("success", {**empty, "reason": reason, "missing_conditions": missing},
+                            f"보내지 않음: {reason}")
 
         count = _layout_count(settings)
         log = sent_log if sent_log is not None else load_sent_log()
         already = sent_ids(log, user.get("user_id"))
         scrap_pool, ai_pool = collect_candidates(user, scraps, policies, already, base)
-        checked = recheck(user, scrap_pool + ai_pool, base, client=client, mock=mock)
+        checked = recheck(user, scrap_pool + ai_pool, base, client=client, mock=mock,
+                          keep=[p["policy_id"] for p in scrap_pool])
 
         by_id = {p["policy_id"]: p for p in policies}
         scrap_set = {p["policy_id"] for p in scrap_pool}
@@ -352,10 +438,12 @@ def run_mail_agent(user, scraps, policies, settings=None, sent_log=None, base_da
         for pid in picks:
             policy, r = by_id[pid], checked[pid]
             items.append({"policy_id": pid, "category": (policy.get("category") or ["참여·기타"])[0],
-                          "status": _status(policy, r, base), "title": policy["title"],
+                          "status": _status(policy, r, base), "d_day": d_day(policy, base), "title": policy["title"],
                           "teaser": _teaser(policy), "period": _period(policy),
                           "origin": "스크랩" if pid in scrap_set else "AI 추천",
                           "score": r["score"], "score_note": r["score_note"]})
+        if items:
+            items[0]["conditions"] = condition_chips(user, base)
         letter = compose_letter(user, items, settings, base, len({row.get("issue") for row in log.get(user.get("user_id"), [])}) + 1)
 
         image = None
@@ -437,7 +525,10 @@ def demo_data(base, layout="layout_3"):
           "부산 거주 청년의 취업을 지원해요."),
     ]
     user = {**matching.HAYOUNG, "name": "이하영", "email": os.getenv("TEST_RECEIVER", "hayoung@example.com"),
-            "categories": ["일자리"]}
+            "categories": ["일자리"],
+            "raw_conditions": {"region": "서울", "birthdate": "1998-02-10", "marital": "미혼",
+                               "income_min": 0, "income_max": 0, "education": ["대학 졸업"],
+                               "employment": ["미취업자"], "special": ["여성"], "interests": ["일자리"]}}
     scraps = ["TEST-EP-4645", "TEST-E01"]
     settings = {"enabled": True, "cycle": "weekly", "type": layout, "time": "오전 8시"}
     return user, scraps, policies, settings
