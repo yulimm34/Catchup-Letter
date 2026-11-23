@@ -202,17 +202,18 @@ class RefreshAndStoreTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.old = (policy_store.STORE_PATH, youth_source.CACHE_PATH, youth_source.fetch_all,
-                    eunpyeong_source.EUNPYEONG_PAGES)
+                    eunpyeong_source.EUNPYEONG_PAGES, eunpyeong_source.EUNPYEONG_SEED_KEYS)
         policy_store.STORE_PATH = os.path.join(self.tmp.name, "store.json")
         youth_source.CACHE_PATH = os.path.join(self.tmp.name, "cache.json")
         eunpyeong_source.EUNPYEONG_PAGES = []          # 테스트에서는 구청 사이트에 접속하지 않음
+        eunpyeong_source.EUNPYEONG_SEED_KEYS = []      # 자동 탐색도 하지 않음
         self.old_unknown = refresh.INCLUDE_UNKNOWN_REGION
         refresh.INCLUDE_UNKNOWN_REGION = True           # 가짜 정책은 지역 정보가 없어 이 테스트에서만 포함
         self.items = [self.item("Y1", "청년 자격증 응시료"), self.item("Y2", "청년 월세 지원", "주거")]
 
     def tearDown(self):
         (policy_store.STORE_PATH, youth_source.CACHE_PATH, youth_source.fetch_all,
-         eunpyeong_source.EUNPYEONG_PAGES) = self.old
+         eunpyeong_source.EUNPYEONG_PAGES, eunpyeong_source.EUNPYEONG_SEED_KEYS) = self.old
         refresh.INCLUDE_UNKNOWN_REGION = self.old_unknown
         self.tmp.cleanup()
 
@@ -403,11 +404,12 @@ class ScopeTest(unittest.TestCase):
     def test_refresh_keeps_only_target_regions(self):
         tmp = tempfile.TemporaryDirectory()
         old = (policy_store.STORE_PATH, youth_source.CACHE_PATH, youth_source.fetch_all,
-               eunpyeong_source.EUNPYEONG_PAGES, youth_source.policy_regions)
+               eunpyeong_source.EUNPYEONG_PAGES, youth_source.policy_regions, eunpyeong_source.EUNPYEONG_SEED_KEYS)
         try:
             policy_store.STORE_PATH = os.path.join(tmp.name, "store.json")
             youth_source.CACHE_PATH = os.path.join(tmp.name, "cache.json")
             eunpyeong_source.EUNPYEONG_PAGES = []
+            eunpyeong_source.EUNPYEONG_SEED_KEYS = []
             regions = {"S": ["서울특별시"], "G": ["경기도 고양시"], "N": ["전국"], "B": ["부산광역시"],
                        "M": ["부산광역시", "서울특별시", "전북특별자치도"], "U": None}
             youth_source.policy_regions = lambda item: regions[item["policy_id"]]
@@ -425,7 +427,7 @@ class ScopeTest(unittest.TestCase):
             self.assertEqual(sorted(p["policy_id"] for p in policy_store.list_policies(region="서울특별시 은평구")), ["M", "N", "S"])
         finally:
             (policy_store.STORE_PATH, youth_source.CACHE_PATH, youth_source.fetch_all,
-             eunpyeong_source.EUNPYEONG_PAGES, youth_source.policy_regions) = old
+             eunpyeong_source.EUNPYEONG_PAGES, youth_source.policy_regions, eunpyeong_source.EUNPYEONG_SEED_KEYS) = old
             tmp.cleanup()
 
 

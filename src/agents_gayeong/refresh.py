@@ -162,15 +162,31 @@ def refresh(client=None, on_progress=None, fetch_youth=True):
         sources[YOUTH] = {"count": len(kept), "replaced": False, "note": f"수집 실패: {error} · 전날 {len(kept)}건 유지"}
         report("youth_failed", f"온통청년 수집에 실패해 전날 정책 {len(kept)}건을 유지합니다.")
 
-    # 2. 구청: 등록 페이지 전체를 새로 읽어 LLM 으로 정리 -------------------------
-    pages = eunpyeong_source.EUNPYEONG_PAGES
-    report("local_start", f"{LOCAL} 등록 페이지 {len(pages)}곳을 새로 정리하는 중입니다.")
+    # 2. 구청: 등록 목록 + 자동 탐색으로 찾은 페이지를 새로 읽어 LLM 으로 정리 --------
+    #    본문이 전날과 같으면 LLM 을 다시 부르지 않고 전날 정리 결과를 쓴다.
+    #    자동 탐색이 통째로 실패하면, 이번에 읽지 못한 전날 정책은 그대로 유지한다.
+    pages, discovery_ok = eunpyeong_source.load_pages()
+    report("local_start", f"{LOCAL} 페이지 {len(pages)}곳을 새로 정리하는 중입니다."
+                          + ("" if discovery_ok else " (자동 탐색 실패, 등록 목록만)"))
     yesterday_local = {p["policy_id"]: p for p in yesterday_by_source.get(LOCAL, [])}
-    fresh, kept_ids = 0, []
+    fresh, reused, kept_ids, done_ids = 0, 0, [], set()
     for page in pages:
         pid = eunpyeong_source.page_id(page["url"])
+        done_ids.add(pid)
         try:
             fetched = eunpyeong_source.fetch_page(page)
+            old = yesterday_local.get(pid)
+            if old and old.get("raw_text") == fetched["raw_text"]:
+                title = eunpyeong_source.policy_title(fetched.get("menu_path"))
+                category = eunpyeong_source.menu_category(fetched.get("menu_path"))
+                if title and title != old.get("title"):
+                    old = {**old, "title": title}               # 정책명 규칙이 바뀐 경우 이름만 고침
+                if category and category != old.get("category"):
+                    old = {**old, "category": category}         # 분야 규칙이 바뀐 경우 분야만 고침
+                if is_current(old):
+                    today.append(old)                       # 본문이 그대로면 전날 정리 결과 재사용
+                reused += 1
+                continue
             if client is None:
                 from openai import OpenAI
                 client = OpenAI()
@@ -184,9 +200,16 @@ def refresh(client=None, on_progress=None, fetch_youth=True):
             if pid in yesterday_local:
                 today.append(yesterday_local[pid])          # 이 페이지만 전날 정책 유지
                 kept_ids.append(pid)
-    sources[LOCAL] = {"count": fresh + len(kept_ids), "replaced": not kept_ids,
-                      "note": f"새로 정리 {fresh}건" + (f", 실패해 전날 유지 {len(kept_ids)}건" if kept_ids else "")}
-    report("local_done", f"{LOCAL} {fresh}건 새로 정리" + (f" (실패 {len(kept_ids)}건은 전날 유지)" if kept_ids else ""))
+    if not discovery_ok:
+        for pid, old in yesterday_local.items():
+            if pid not in done_ids:
+                today.append(old)
+                kept_ids.append(pid)
+    sources[LOCAL] = {"count": fresh + reused + len(kept_ids), "replaced": not kept_ids,
+                      "note": f"새로 정리 {fresh}건, 본문 같아 재사용 {reused}건"
+                              + (f", 전날 유지 {len(kept_ids)}건" if kept_ids else "")}
+    report("local_done", f"{LOCAL} {fresh}건 새로 정리, {reused}건 재사용"
+                         + (f" (전날 유지 {len(kept_ids)}건)" if kept_ids else ""))
 
     # 3. 전체 교체 저장 ---------------------------------------------------------
     unique, kept_summaries = {}, 0
