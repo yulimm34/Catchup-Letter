@@ -26,7 +26,8 @@ TABLE_NAME = "newsletter_preferences"
 # 1. 기본 설정
 DEFAULT_NEWSLETTER_SETTINGS = {
     "frequency": "monthly",
-    "newsletter_type": "detailed",
+    "newsletter_type": "layout_3",
+    #"newsletter_type": "detailed",
     "delivery_time": "08:00",
     "email_enabled": False,
 }
@@ -37,8 +38,11 @@ FREQUENCY_OPTIONS = {
 }
 
 NEWSLETTER_TYPE_OPTIONS = {
-    "detailed": "소식지 1안 (상세형)",
-    "simple": "소식지 2안 (간결형)",
+    "layout_3": "3개 레이아웃",
+    "layout_4": "4개 레이아웃",
+    "layout_5": "5개 레이아웃",
+    #"detailed": "소식지 1안 (상세형)",
+    #"simple": "소식지 2안 (간결형)",
 }
 
 DELIVERY_TIME_OPTIONS = {
@@ -118,7 +122,8 @@ def validate_newsletter_settings(settings):
 
     newsletter_type = settings.get(
         "newsletter_type",
-        "detailed",
+        "layout_3",
+        #"detailed",
     )
 
     delivery_time = settings.get(
