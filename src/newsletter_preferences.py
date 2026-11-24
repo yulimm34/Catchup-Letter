@@ -29,7 +29,7 @@ DEFAULT_NEWSLETTER_SETTINGS = {
     "newsletter_type": "layout_3",
     #"newsletter_type": "detailed",
     "delivery_time": "08:00",
-    "email_enabled": False,
+    "email_enabled": True,
 }
 
 FREQUENCY_OPTIONS = {

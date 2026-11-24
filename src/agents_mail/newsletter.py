@@ -3,7 +3,7 @@
 팀 결정
   - 소식지 본문은 '한 장의 이미지'로 만든다 (메일 앱마다 깨지는 문제를 피함)
   - 정책 카드 안에는 버튼이 없다
-  - 맨 아래 '홈페이지에서 상세내용 확인하기' 버튼만 맞춤정책 안내 페이지로 연결한다
+  - 맨 아래 '홈페이지에서 상세내용 확인하기' 버튼만 케첩레터 메인 페이지로 연결한다
     (이미지 안의 글자는 누를 수 없으므로, 버튼은 이미지 아래에 실제 HTML 버튼으로 넣는다.
      이미지 전체도 같은 페이지로 연결해 둔다)
 
@@ -56,14 +56,11 @@ HIGH_SCORE = 60          # 이 이상이면 일치율을 진하게, 미만이면
 
 
 def site_url():
-    """하단 버튼이 여는 정책찾기(맞춤정책 안내) 페이지 주소.
-    .env 의 POLICY_PAGE_URL 에 브라우저 주소창의 주소를 그대로 넣으면 그 주소를 쓴다.
-    없으면 SITE_URL(기본 http://localhost:8501) 뒤에 /맞춤정책추천 을 붙인다."""
-    page = (os.getenv("POLICY_PAGE_URL") or "").strip()
-    if page:
-        return page
-    base = os.getenv("SITE_URL", "http://localhost:8501").rstrip("/")
-    return f"{base}/맞춤정책추천"
+    """하단 버튼과 이미지가 여는 주소 = 케첩레터 메인 페이지.
+    .env 의 SITE_URL 이 있으면 그 주소를, 없으면 http://localhost:8501/ 을 쓴다.
+    (배포 주소가 생기면 .env 의 SITE_URL 만 바꾸면 된다)"""
+    base = (os.getenv("SITE_URL") or "http://localhost:8501").strip().rstrip("/")
+    return base + "/"
 
 
 # ---------------------------------------------------------------
