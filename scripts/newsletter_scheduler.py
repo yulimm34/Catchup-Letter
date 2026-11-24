@@ -173,6 +173,9 @@ def _make_user(user_id, email, name, pref):
         "special_target": [x for x in _list(pref.get("special")) if x != "제한없음"],
         "categories": [cat_aliases.get(x, x) for x in _list(pref.get("interests")) if x != "전체"],
         "open_only": False, "extra_info": {},
+        "raw_conditions": {k: pref.get(k) for k in (
+        "region", "birthdate", "marital", "income_min", "income_max",
+        "education", "employment", "special", "interests")},
     }
 
 

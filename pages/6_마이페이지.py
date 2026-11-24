@@ -725,9 +725,9 @@ PAGE_CSS = """
 .st-key-mypref_panel_conditions [data-testid="stMultiSelect"] span[data-baseweb="tag"],
 .st-key-mypref_panel_conditions [data-testid="stMultiSelect"] [data-baseweb="tag"],
 .st-key-mypref_panel_conditions [data-testid="stMultiSelect"] span:has(> span[title]) {
-    background: #DFE9F1 !important;
-    background-color: #DFE9F1 !important;
-    border: 1px solid #536B85 !important;
+    background: #FDECEB !important;
+    background-color: #FDECEB !important;
+    border: 1px solid #F4403D !important;
     border-radius: 6px !important;
 }
 
@@ -736,9 +736,9 @@ PAGE_CSS = """
 .st-key-mypref_panel_conditions [data-testid="stMultiSelect"] [data-baseweb="tag"] svg,
 .st-key-mypref_panel_conditions [data-testid="stMultiSelect"] span:has(> span[title]) span,
 .st-key-mypref_panel_conditions [data-testid="stMultiSelect"] span:has(> span[title]) svg {
-    color: #536B85 !important;
-    -webkit-text-fill-color: #536B85 !important;
-    fill: #536B85 !important;
+    color: #F4403D !important;
+    -webkit-text-fill-color: #F4403D !important;
+    fill: #F4403D !important;
 }
 
 /* 라디오 → 알약 모양 선택 칩 */
@@ -2578,16 +2578,35 @@ with st.container(key="catchup_mypage"):
                         "소식지 수신 여부를 설정할 수 있어요.",
                     ))
 
-                    st.checkbox(
-                        "소식지 수신 거부",
+                    st.radio(
+                        "수신 여부",
+                        options=[False, True],
+                        format_func=lambda refused: (
+                            "수신 거부" if refused else "수신 동의"
+                        ),
                         key="newsletter_refused",
+                        horizontal=True,
+                        label_visibility="collapsed",
                     )
 
                     st.caption(
-                        "선택하면 소식지 발송이 중단돼요. "
-                        "수신 거부를 해제하고 저장하면 "
-                        "이메일 수신에 동의한 것으로 처리돼요."
+                        "수신 거부를 선택하고 저장하면 소식지 발송이 중단돼요. "
+                        "수신 동의로 저장하면 이메일 수신에 동의한 것으로 처리돼요."
                     )
+                    st.markdown(
+                        """
+                        <div style="display:flex;align-items:center;gap:8px;margin:14px 4px 6px;
+                                    font-size:13px;color:#536B85;">
+                        <span style="display:inline-flex;align-items:center;justify-content:center;
+                                    width:18px;height:18px;border-radius:50%;background:#F4403D;
+                                    color:#fff;font-size:12px;font-weight:800;flex:none;">!</span>
+                        개인정보 설정 - 나의 조건 설정을 모두 설정하셔야 맞춤 레터가 발송됩니다.
+                        </div>
+                        """,
+                        unsafe_allow_html=True,
+                    )
+
+                    
 
                 # 5. 하단 버튼
                 reset_col, save_col = st.columns(
