@@ -40,7 +40,8 @@ MAX_DETAILS = int(os.getenv("WELFARE_MAX_DETAILS", "300"))     # 하루에 상�
 PRIORITY_SGG = os.getenv("WELFARE_PRIORITY_SGG", "고양시")       # 먼저 처리할 시·군 (2번 페르소나 거주지)
 
 # 주거 정책 판단: 관심 주제에 '주거'가 있거나, 서비스 이름에 주거 관련 단어가 있으면 포함
-HOUSING_WORDS = ("주거", "주택", "월세", "전세", "임대", "보증금", "이사", "집수리", "매입임대")
+HOUSING_WORDS = ("주거", "주택", "월세", "전세", "임대", "보증금", "이사", "집수리", "매입임대",
+                 "하우징", "중개보수", "둥지")
 
 
 def areas():
@@ -95,8 +96,19 @@ def get(url, params, session=None):
 
 
 def is_housing(item):
-    themes = item.get("intrsThemaNmArray", "") + " " + item.get("intrsThemaArray", "")
-    return "주거" in themes or any(word in item.get("servNm", "") for word in HOUSING_WORDS)
+    """서비스 이름에 주거 단어가 있을 때만 주거 정책으로 본다.
+    (관심 주제·요약에만 '주거'가 들어간 다른 분야 서비스는 제외)"""
+    return any(word in item.get("servNm", "") for word in HOUSING_WORDS)
+
+
+CLOSED_RE = re.compile(r"\s*[-–(\[]\s*(신청\s*)?마감\s*[)\]]?\s*$")
+
+
+def clean_title(name):
+    """'청년 주거금융지원(고양 청년둥지론) - 신청 마감' → ('청년 주거금융지원(고양 청년둥지론)', True)"""
+    name = (name or "").strip()
+    closed = bool(CLOSED_RE.search(name))
+    return CLOSED_RE.sub("", name).strip(), closed
 
 
 def in_area(item, sido, sgg):
@@ -140,6 +152,8 @@ def fetch_detail(serv_id, fetch=None):
     """상세 조회 → {"fields": 항목 사전, "raw_text": 모든 항목 글자}"""
     return parse_detail((fetch or get)(DETAIL_URL, {"servId": serv_id}))
 
+# 매번 바뀌는 값(조회수·수정일·응답 코드)은 원문에 넣지 않는다 → 내용이 같으면 매일 재사용됨
+VOLATILE_TAGS = {"resultCode", "resultMessage", "inqNum", "lastModYmd", "totalCount", "pageNo", "numOfRows"}
 
 def parse_detail(xml_text):
     root = ET.fromstring(xml_text)
@@ -148,7 +162,7 @@ def parse_detail(xml_text):
         raise RuntimeError(f"API 오류: {error}")
     fields, lines = {}, []
     for element in root.iter():
-        if len(element) == 0 and _text(element) and element.tag not in ("resultCode", "resultMessage"):
+        if len(element) == 0 and _text(element) and element.tag not in VOLATILE_TAGS:
             fields.setdefault(element.tag, _text(element))
             lines.append(_text(element))
     return {"fields": fields, "raw_text": "\n".join(dict.fromkeys(lines))}
@@ -188,9 +202,10 @@ def to_common(item, raw_text, fields):
         details["문의처"] = item["bizChrDeptNm"]
     start = fields.get("apply_start") or _date(item.get("enfcBgngYmd"))
     end = fields.get("apply_end") or _date(item.get("enfcEndYmd"))
+    title, closed = clean_title(item.get("servNm") or fields.get("title"))
     return {
         "policy_id": ID_PREFIX + item["servId"],
-        "title": item.get("servNm") or fields.get("title"),
+        "title": title,
         "source": SOURCE_NAME,
         "source_url": item.get("servDtlLink") or f"https://www.bokjiro.go.kr/ssis-tbu/twataa/wlfareInfo/moveTWAT52011M.do?wlfareInfoId={item['servId']}",
         "category": ["주거"],                                   # 주거로 골라 온 서비스
@@ -204,7 +219,8 @@ def to_common(item, raw_text, fields):
         "major": fields.get("major"),
         "special_target": fields.get("special_target"),
         "income": fields.get("income") or {},
-        "apply_type": fields.get("apply_type") or ("기간" if (start or end) else None),
+        # 서비스 이름에 '신청 마감'이 붙어 있으면 코드로 마감 확정 (은평구청 '(마감)' 메뉴와 같은 방식)
+        "apply_type": "마감" if closed else (fields.get("apply_type") or ("기간" if (start or end) else None)),
         "apply_start": start,
         "apply_end": end,
         "details": details,

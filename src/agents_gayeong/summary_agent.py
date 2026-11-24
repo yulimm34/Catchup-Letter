@@ -43,7 +43,7 @@ MODEL = os.getenv("OPENAI_MODEL", "gpt-4o-mini")
 CONCURRENCY = 5                 # 한 줄 요약: 정책 하나씩, 동시에 몇 개
 ONE_LINER_INPUT_CHARS = 2000    # 한 줄 요약에 보내는 원문 길이 (비용 조절)
 DETAIL_INPUT_CHARS = 6000       # 롤다운 요약에 보내는 원문 길이
-ONE_LINER_MAX_CHARS = 40        # 카드 한 줄 요약 길이
+ONE_LINER_MAX_CHARS = 50        # 카드 한 줄 요약 길이
 TARGET_MAX_CHARS = 80           # 롤다운 · 대상
 CONTENT_MAX_CHARS = 100          # 롤다운 · 내용
 REGION_SHOW_MAX = 3             # 거주지역: 이보다 많으면 'OO, OO 외 N곳'
@@ -61,7 +61,9 @@ ONE_LINER_PROMPT = f"""너는 청년정책 카드에 들어갈 '한 줄 요약'�
 
 규칙
 - {ONE_LINER_MAX_CHARS}자 이내, 명사형으로 끝낸다. (예: "연 1회 8만원 한도 내 자격증 응시료 지원")
-- 금액·횟수·기간 숫자는 원문 그대로 쓴다. 계산하거나 바꾸지 않는다.
+- 금액·횟수·기간 숫자는 원문 그대로 쓴다.
+- 숫자를 더하거나 빼서 새 숫자를 만들지 않는다. (예: '278명, 120명' → '398명' ✕) 합계가 필요하면 숫자 없이 쓴다.
+- 신청 기간·날짜보다 '무엇을 지원하는지'를 쓴다.
 - 원문에 지원 금액이 없으면 무엇을 지원하는지만 쓴다.
 - 정책 이름만 봐도 무슨 정책인지 알 수 있게 쓴다. 목록 기호(-, ▪, ○)나 '지원대상:' 같은 항목 이름은 쓰지 않는다.
 - 형식: "[무엇을] [얼마나·몇 번] 지원/제공/운영" 으로 끝낸다.
@@ -268,11 +270,30 @@ def qualifications(policy):
 # 카드 한 장 (화면용)
 # ---------------------------------------------------------------
 
+def drop_numbers(text, issues):
+    """검사에서 '원문에 없는 숫자'로 걸린 숫자가 들어간 단어만 지운다. (예: '코칭 10회 지원' → '코칭 지원')"""
+    bad = re.findall(r"원문에 없는 숫자 '([^']+)'", " ".join(issues))
+    for number in bad:
+        text = re.sub(r"\s*\S*" + re.escape(number) + r"\S*", "", text)
+    return " ".join(text.split())
+
+def cut_natural(text, limit=ONE_LINER_MAX_CHARS):
+    """'…' 없이 limit 글자 안에서 쉼표·가운뎃점·띄어쓰기 같은 자연스러운 곳에서 끊는다."""
+    text = (text or "").strip()
+    if len(text) <= limit:
+        return text
+    cut = text[:limit]
+    for mark in (",", "·", " "):
+        i = cut.rfind(mark)
+        if i >= limit // 2:
+            return cut[:i].rstrip(" ,·.-")
+    return cut.rstrip(" ,·.-")
+
 def fallback_one_liner(policy):
     """한 줄 요약이 없을 때: 지원내용(없으면 원문)의 첫 부분을 잘라 보여 준다."""
     text = (policy.get("details") or {}).get("상세내용") or policy.get("raw_text") or ""
     text = " ".join(text.split()).lstrip("○◦•·-* ")
-    return text[:ONE_LINER_MAX_CHARS] + ("…" if len(text) > ONE_LINER_MAX_CHARS else "")
+    return cut_natural(text)
 
 
 def short_period(policy):
@@ -321,6 +342,10 @@ def make_one_liner(policy, client):
                     + REWRITE_NOTE.format(problems="\n".join(problems)))
         text, evidence = str(retry.get("한줄요약") or ""), str(retry.get("근거") or "")
         problems = check_text("한줄요약", text, evidence, policy, ONE_LINER_MAX_CHARS)
+    if problems and all("자를 넘음" in issue or "원문에 없는 숫자" in issue for issue in problems):
+        trimmed = cut_natural(drop_numbers(text, problems))   # 원문에 없는 숫자는 빼고, 길면 자연스럽게 줄임
+        if len(trimmed) >= 8 and not check_text("한줄요약", trimmed, evidence, policy, ONE_LINER_MAX_CHARS):
+            return trimmed, evidence, READY
     if problems or text.strip() == UNKNOWN:
         return fallback_one_liner(policy), "", "fallback"     # 지어내지 않고 원문 일부로
     return text, evidence, READY
