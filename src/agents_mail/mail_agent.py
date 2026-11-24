@@ -20,6 +20,7 @@
                                 미충족은 AI 추천만 탈락 (저장한 정책은 일치율을 보여 주고 남김)
   3. 판단 (LLM + 코드 규칙)     보낼지 말지, 무엇을, 어떤 순서로. 개수는 레이아웃 값. 결과는 코드가 다시 검사
   4. 소식지 만들기 (코드)       카드 내용·신청기간·조건 일치율은 정책 데이터에서만 가져옴 (LLM 이 쓰지 않음)
+                                카드 순서 = 일치율 높은 순 (맨 위 큰 칸 → 좌 → 우 → 다음 줄)
   5. 사람 승인 (코드로 강제)    approved=True 가 아니면 발송 함수가 동작하지 않음
   6. 발송 + 기록                보낸 정책을 사용자별로 기록해 다음 소식지에서 중복 방지
 
@@ -254,7 +255,7 @@ SYSTEM_PROMPT = """너는 청년정책 소식지 편집 에이전트다. 후보 
 - 입력의 count 개수만큼 고른다. 후보가 count 보다 적으면 있는 만큼 고른다.
 - 사용자가 저장한 스크랩(origin=스크랩) 정책을 먼저 모두 넣고, 자리가 남을 때만 AI 추천(origin=AI 추천)으로 채운다.
 - 마감이 가까운 정책(d_day 가 작은 것)을 앞에 둔다. 조건 일치율(score)이 높은 정책을 우선한다.
-- 맨 앞 정책은 소식지 맨 위 큰 칸에 들어간다. 사용자에게 가장 잘 맞는 정책을 맨 앞에 둔다.
+- 소식지에 보여 주는 순서는 코드가 조건 일치율 높은 순으로 다시 정렬한다. 너는 어떤 정책을 넣을지에 집중한다.
 - 후보 대부분이 일치율이 낮아 사용자에게 도움이 안 된다고 판단되면 decision 을 "skip" 으로 하고 이유를 쓴다.
 - 후보 목록에 없는 id 는 절대 쓰지 않는다.
 
@@ -442,6 +443,11 @@ def run_mail_agent(user, scraps, policies, settings=None, sent_log=None, base_da
                           "teaser": _teaser(policy), "period": _period(policy),
                           "origin": "스크랩" if pid in scrap_set else "AI 추천",
                           "score": r["score"], "score_note": r["score_note"]})
+        # 보여 주는 순서 = 조건 일치율 높은 순 (맨 위 큰 칸 → 왼쪽 → 오른쪽 → 다음 줄)
+        # 일치율이 같으면 마감이 가까운 정책을 앞에 둔다.
+        items.sort(key=lambda i: (-(i["score"] if i["score"] is not None else -1),
+                                  i["d_day"] if isinstance(i.get("d_day"), int) and i["d_day"] >= 0 else 999))
+        picks = [i["policy_id"] for i in items]
         if items:
             items[0]["conditions"] = condition_chips(user, base)
         letter = compose_letter(user, items, settings, base, len({row.get("issue") for row in log.get(user.get("user_id"), [])}) + 1)
