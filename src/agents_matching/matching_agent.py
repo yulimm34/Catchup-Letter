@@ -18,6 +18,12 @@
   - 사용자 정보 없이 내린 LLM 판정(추측)은 확인필요로 바꾸고 되묻기
   - 특화분야(기초생활수급자·장애인 등)와 소득은 LLM 에 보내지 않음 (외부 AI 로 민감 정보 전달 최소화)
 
+판정 기록(trace)에 남기는 것
+  - no_limit: 정책 쪽이 '무관·제한없음·전국'이라 통과한 조건. 조건 일치율 계산에서 뺀다
+    (조건이 느슨한 정책이 100% 로 보이지 않도록)
+  - direct_application (precise 모드): 청년 개인이 직접 신청해 받는 지원인지 (LLM 이 원문 근거로 판정)
+    False = 기관·기업·지자체 대상 사업 (예: 펀드 투자, 특구 조성). 근거 문장이 원문에 있을 때만 인정
+
 실행 (프로젝트 최상위 폴더에서):
   python -X utf8 -m src.agents_matching.matching_agent          # 저장된 수집 결과로 실행
   python -X utf8 -m src.agents_matching.matching_agent --live   # 수집 에이전트부터 실제 실행
@@ -215,8 +221,9 @@ def normalize_conditions(conditions, base_date):
 # 규칙 판정 (코드)
 # ---------------------------------------------------------------
 
-def _r(result, reason, need=None):
-    return {"result": result, "reason": reason, "need_user_info": need}
+def _r(result, reason, need=None, no_limit=False):
+    """no_limit=True: 정책 쪽에 제한이 없어서 통과한 조건 (일치율 계산에서 뺀다)."""
+    return {"result": result, "reason": reason, "need_user_info": need, "no_limit": no_limit}
 
 
 def _missing(policy, *fields):
@@ -235,7 +242,7 @@ def check_region(user, policy):
     for region in regions:
         region = " ".join(str(region).split())
         if region == NATIONWIDE:
-            return _r(PASS, "전국 대상 정책")
+            return _r(PASS, "전국 대상 정책", no_limit=True)
         words = region.split()
         if user_words[:len(words)] == words:  # 단어 단위 앞부분 일치 (설계정의서 5.1)
             return _r(PASS, f"거주지 {user['region']}이(가) 요건 '{region}'에 해당")
@@ -255,7 +262,7 @@ def check_age(user, policy):
     if lo is None and hi is None:
         if _missing(policy, "age_min", "age_max"):
             return _r(CHECK, "원문에 연령 요건 항목이 없음")
-        return _r(PASS, "연령 제한 없음")
+        return _r(PASS, "연령 제한 없음", no_limit=True)
     age = user["age"]
     span = f"{lo or ''}~{hi or ''}세"
     if (lo is None or age >= lo) and (hi is None or age <= hi):
@@ -269,7 +276,9 @@ def check_marital(user, policy):
     m = policy.get("marital")
     if m is None:
         return _r(CHECK, "정책의 혼인 요건 값 없음")
-    if m == NO_LIMIT or m == user["marital"]:
+    if m == NO_LIMIT:
+        return _r(PASS, "혼인 요건 '무관'", no_limit=True)
+    if m == user["marital"]:
         return _r(PASS, f"혼인 요건 '{m}'")
     return _r(EXCLUDE, f"혼인 요건 '{m}'과(와) 다름")
 
@@ -282,7 +291,7 @@ def _check_multi(user_values, policy_values, label, aliases=None):
         return _r(CHECK, f"정책의 {label} 요건 값 없음")
     allowed = [(aliases or {}).get(v, v) for v in policy_values]
     if NO_LIMIT in allowed:
-        return _r(PASS, f"{label} 제한 없음")
+        return _r(PASS, f"{label} 제한 없음", no_limit=True)
     hit = [v for v in user_values if v in allowed]
     if hit:
         return _r(PASS, f"{label} '{', '.join(hit)}' 허용 (요건: {', '.join(allowed)})")
@@ -313,7 +322,7 @@ def check_income(user, policy):
     has_range = user["income_min"] is not None or user["income_max"] is not None
 
     if t == NO_LIMIT:
-        return _r(PASS, "소득 요건 없음")
+        return _r(PASS, "소득 요건 없음", no_limit=True)
 
     if t == "중위소득":
         if user["household_annual"] is None or user["household_size"] is None:
@@ -411,6 +420,13 @@ SYSTEM_PROMPT = """너는 청년정책 매칭 에이전트다. 코드가 판정�
    - 제출서류 안내 (예: "(해당자만 제출) 근로계약서")
    - "~도 지원가능"처럼 대상을 넓혀 주는 예외 중 user 정보로 해당 없음이 분명한 것
    - 지역·나이·혼인·취업상태·학력·소득 조건의 반복
+3. 이 정책이 청년 '개인'이 직접 신청해서 받는 지원인지 판정한다 (target).
+   - direct_application=false: 지원을 받는 쪽이 기업·법인·사회적기업·스타트업·기관·지자체이거나,
+     정부가 시설·특구·펀드 등을 만드는 사업이라 개인이 신청할 수 없는 경우
+     (예: "스타트업, 사회적 기업 등에 투자", "광역시에 도심융합특구 조성 비용 지원")
+   - direct_application=true: 청년 개인(또는 그 가구)이 신청해서 돈·서비스·대출·주택 등을 받는 경우
+     (창업을 준비하는 청년 개인이 신청하는 창업 지원은 true)
+   - evidence 에는 판단 근거가 된 원문 문장을 그대로 옮긴다.
 
 규칙
 - evidence 에는 원문 문장을 한 글자도 바꾸지 말고 그대로 옮긴다. 원문에 없으면 빈 문자열.
@@ -426,7 +442,8 @@ SYSTEM_PROMPT = """너는 청년정책 매칭 에이전트다. 코드가 판정�
 {"field_judgements": [{"field": "marital", "result": "통과|제외|언급없음|확인필요", "evidence": "원문 문장"}],
  "extra_requirements": [{"requirement": "요건 요약", "kind": "제한|예외허용", "result": "통과|제외|확인필요",
                          "evidence": "원문 문장", "user_basis": "필드 이름 또는 extra_info.키 또는 null",
-                         "needed_user_info": "키 또는 null", "question": "질문 또는 null"}]}
+                         "needed_user_info": "키 또는 null", "question": "질문 또는 null"}],
+ "target": {"direct_application": true, "evidence": "원문 문장"}}
 """
 
 RESTRICTION_WORDS = ["중복", "불가", "제외", "참여자", "수급", "무주택", "소유", "이수", "졸업", "재학"]
@@ -493,6 +510,9 @@ def call_llm(payload, client=None):
     return parse_json(response.output_text)
 
 
+NOT_INDIVIDUAL_WORDS = ["펀드", "투자", "특구", "조성", "스타트업", "사회적 기업", "사회적기업", "법인", "지자체"]
+
+
 def mock_llm(payload):
     """API 키 없이 흐름을 확인하기 위한 흉내. 실제 판단 품질과는 무관."""
     raw = payload["policy"]["raw_text"]
@@ -521,7 +541,10 @@ def mock_llm(payload):
             "needed_user_info": "duplicate_benefit",
             "question": "올해 국민취업지원제도, 서울시 청년수당 등 비슷한 지원을 받으셨나요?",
         })
-    return {"field_judgements": judgements, "extra_requirements": extras}
+
+    org = next((l for l in lines if any(w in l for w in NOT_INDIVIDUAL_WORDS)), "")
+    target = {"direct_application": not org, "evidence": org}
+    return {"field_judgements": judgements, "extra_requirements": extras, "target": target}
 
 
 def _squash(text):
@@ -549,8 +572,17 @@ def evidence_in_text(evidence, policy):
     """LLM 근거 문장이 원문에 실제로 있는지 확인 (띄어쓰기 차이는 무시)."""
     if not evidence:
         return False
-    source = _squash(policy.get("raw_text")) + _squash(json.dumps(policy.get("details") or {}, ensure_ascii=False))
+    source = (_squash(policy.get("title")) + _squash(policy.get("raw_text"))
+              + _squash(json.dumps(policy.get("details") or {}, ensure_ascii=False)))
     return _squash(evidence) in source
+
+
+def _as_bool(value):
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, str) and value.strip().lower() in ("true", "false"):
+        return value.strip().lower() == "true"
+    return None
 
 
 # ---------------------------------------------------------------
@@ -571,6 +603,7 @@ def evaluate_policy(user, policy, base_date, mode="precise", client=None, mock=N
     decided_by = {field: "코드" for field in checks}
     reasons, needs, extras_out = [], [], []
     llm_used = False
+    direct_application, target_evidence = None, ""
 
     # 1) precise 모드: 코드가 확인필요로 남긴 조건 중 정책 쪽 정보가 없는 것을 LLM 에게
     if mode == "precise":
@@ -592,7 +625,7 @@ def evaluate_policy(user, policy, base_date, mode="precise", client=None, mock=N
                 result = CHECK  # 사용자 값을 모르는 LLM 의 통과·제외는 인정하지 않음
             if result == UNMENTIONED:
                 result = PASS if TREAT_UNMENTIONED_AS_NO_LIMIT else CHECK
-                checks[field] = _r(result, "원문 지원대상에 해당 요건 언급 없음")
+                checks[field] = _r(result, "원문 지원대상에 해당 요건 언급 없음", no_limit=(result == PASS))
                 decided_by[field] = "LLM"
             elif result in (PASS, EXCLUDE):
                 if evidence_in_text(evidence, policy):  # 근거가 원문에 있을 때만 인정
@@ -627,6 +660,16 @@ def evaluate_policy(user, policy, base_date, mode="precise", client=None, mock=N
                             or f"원문의 다음 조건에 걸리는 상황이 있으신가요? “{evidence}”")
                 needs.append({"key": key, "question": question, "evidence": evidence})
 
+        # 개인이 직접 신청하는 지원인지 (기관·기업 대상 사업 거르기용)
+        target = llm.get("target") or {}
+        flag = _as_bool(target.get("direct_application"))
+        target_evidence = target.get("evidence") or ""
+        if flag is False and evidence_in_text(target_evidence, policy):
+            direct_application = False  # 근거가 원문에 있을 때만 '개인 대상 아님'으로 인정
+            reasons.append(f"[지원 대상] 청년 개인이 직접 신청하는 지원이 아님: {target_evidence}")
+        elif flag is True:
+            direct_application = True
+
     # 2) 필드별 판정 → 정책 판정 (미입력은 거르지 않음)
     judgement = _judge([c["result"] for c in checks.values()] + [e["result"] for e in extras_out])
 
@@ -650,13 +693,15 @@ def evaluate_policy(user, policy, base_date, mode="precise", client=None, mock=N
         "unchecked": [FIELD_LABELS[f] for f, c in checks.items() if c["result"] == SKIP],
         "apply_status": apply_status,
         "apply_reason": apply_reason,
+        "direct_application": direct_application,
         "trace": {
             "fields": [
                 {"field": f, "label": FIELD_LABELS[f], "result": c["result"],
-                 "reason": c["reason"], "decided_by": decided_by[f]}
+                 "reason": c["reason"], "decided_by": decided_by[f], "no_limit": c.get("no_limit", False)}
                 for f, c in checks.items()
             ],
             "extras": extras_out,
+            "target_evidence": target_evidence,
             "llm_used": llm_used,
         },
     }

@@ -190,6 +190,11 @@ def save_user_preferences(values):
             values.get("region") or "전체"
         ),
 
+        # 시·군·구 (예: "고양시"). 시·도 전체면 None
+        "sigungu": (
+            values.get("sigungu") or None
+        ),
+
         "birthdate": (
             birthdate.isoformat()
             if birthdate else None
