@@ -158,6 +158,9 @@ def _make_user(user_id, email, name, pref):
                "경남": "경상남도", "제주": "제주특별자치도"}
     region = pref.get("region")
     region = aliases.get(region, region) if region not in (None, "전체") else None
+    sigungu = pref.get("sigungu")
+    if region and sigungu and sigungu != "전체":
+        region = f"{region} {sigungu}"          # 시·군·구까지 고른 경우 (예: 경기도 고양시)
     cat_aliases = {"교육·자립훈련": "교육·직업·훈련"}
     job_aliases = {"예비창업자": "(예비)창업자", "농업종사자": "영농종사자"}
     edu_aliases = {"고졸": "고교 졸업"}
@@ -174,7 +177,7 @@ def _make_user(user_id, email, name, pref):
         "categories": [cat_aliases.get(x, x) for x in _list(pref.get("interests")) if x != "전체"],
         "open_only": False, "extra_info": {},
         "raw_conditions": {k: pref.get(k) for k in (
-        "region", "birthdate", "marital", "income_min", "income_max",
+        "region", "sigungu", "birthdate", "marital", "income_min", "income_max",
         "education", "employment", "special", "interests")},
     }
 

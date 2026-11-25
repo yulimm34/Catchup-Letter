@@ -1,8 +1,10 @@
 """메일 발송 에이전트 (담당: 김예원)
 
 로그인한 사용자에게 맞춤 소식지(이미지 한 장)를 만들어, 사람이 승인한 뒤에만 보낸다.
-소식지 = 사용자가 내 정책함에 저장(스크랩)한 정책이 먼저, 모자라면 AI 맞춤 추천으로 채움.
-정책 개수는 마이페이지 소식지 유형(layout_3 / layout_4 / layout_5)을 따른다.
+소식지 = 사용자가 내 정책함에 저장(스크랩)한 정책이 먼저, 남는 칸은 AI 맞춤 추천으로 채움.
+정책 개수는 마이페이지 소식지 유형(layout_3 / layout_4 / layout_5)을 따르고, 칸은 항상 꽉 채운다.
+AI 추천 우선순위: 관심 분야 + 충족 → 관심 분야 + 확인필요 → 다른 분야 + 충족 → 다른 분야 + 확인필요 → …
+같은 순위 안에서는 사용자 조건(기혼·재직자 등)을 실제로 요구하는 정책, 스크랩과 비슷한 정책이 먼저.
 이름·이메일·저장 정책은 오케스트레이터(스케줄러)가 로그인 사용자 정보로 넘겨준다.
 
 발송 조건 (하나라도 빠지면 보내지 않음 = decision "skip")
@@ -16,8 +18,9 @@
 흐름
   1. 후보 모으기 (코드)        스크랩 정책 + 내 조건으로 빠른 검색한 추천 후보. 이미 보낸 정책은 제외
                                 (단, 스크랩 정책이 7일 안에 마감되면 다시 알려 줌)
-  2. 재확인 (매칭 에이전트)    후보를 정밀 판정으로 다시 확인. 모집 종료 탈락,
-                                미충족은 AI 추천만 탈락 (저장한 정책은 일치율을 보여 주고 남김)
+  2. 재확인 (매칭 에이전트)    후보를 정밀 판정으로 다시 확인. 모집 종료 탈락.
+                                AI 추천은 판정으로 순위를 매김 (충족이 먼저, 개인 대상 아님·다른 대상 전용은 맨 뒤)
+                                부족하면 다음 후보를 더 확인해 칸을 꽉 채움. 저장한 정책은 판정과 관계없이 넣음
   3. 판단 (LLM + 코드 규칙)     보낼지 말지, 무엇을, 어떤 순서로. 개수는 레이아웃 값. 결과는 코드가 다시 검사
   4. 소식지 만들기 (코드)       카드 내용·신청기간·조건 일치율은 정책 데이터에서만 가져옴 (LLM 이 쓰지 않음)
                                 카드 순서 = 일치율 높은 순 (맨 위 큰 칸 → 좌 → 우 → 다음 줄)
@@ -38,6 +41,7 @@
 import json
 import math
 import os
+import re
 import sys
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
@@ -61,9 +65,9 @@ MODEL = os.getenv("OPENAI_MODEL", "gpt-4o-mini")
 USE_MOCK_LLM = not os.getenv("OPENAI_API_KEY")
 
 MIN_ITEMS, MAX_ITEMS, TARGET_ITEMS = 3, 5, 4   # TARGET_ITEMS 는 레이아웃 값이 없을 때만 쓰는 기본값
-AI_RECHECK_LIMIT = 6        # 정밀 판정(LLM)으로 다시 확인할 추천 후보 수
+AI_RECHECK_LIMIT = 12       # 정밀 판정(LLM)으로 한 번에 다시 확인할 추천 후보 수
+AI_MAX_BATCHES = 3          # 좋은 후보가 모자라면 다음 후보를 더 확인하는 최대 횟수 (12 × 3 = 36건)
 REMIND_DAYS = 7             # 이미 보낸 스크랩 정책도 이 날짜 안에 마감되면 다시 알림
-LOW_SCORE = 60              # LLM 의 '보내지 않기' 판단을 받아들이는 기준 (후보 평균 일치율이 이보다 낮을 때만)
 
 PERIOD_LABELS = {"weekly": "이번 주", "biweekly": "이번 2주", "monthly": "이번 달"}
 STATUS_LABELS = {"모집 중": "진행중", "상시 모집": "상시", "모집 예정": "모집 예정", "확인 필요": "공고 확인"}
@@ -145,7 +149,8 @@ def condition_chips(user, base):
     raw = _raw_conditions(user)
     chips = []
     if _filled(raw.get("region")) and raw.get("region") != "전체":
-        chips.append(str(raw["region"]))
+        sigungu = raw.get("sigungu")
+        chips.append(f'{raw["region"]} {sigungu}' if _filled(sigungu) and sigungu != "전체" else str(raw["region"]))
     birth = str(raw.get("birthdate") or "")[:10]
     try:
         born = date.fromisoformat(birth)
@@ -184,7 +189,151 @@ def interests(user):
     return user.get("categories") or user.get("interest_category") or []
 
 
+STOPWORDS = {"청년", "지원", "사업", "정책", "운영", "프로그램", "지원사업", "추진", "모집", "신청", "대상",
+             "위한", "통한", "관련", "제공", "경우", "이상", "이하", "단위", "기타"}
+JOSA = re.compile(r"(으로|에서|에게|까지|부터|을|를|이|가|은|는|의|에|로|과|와|도|및)$")
+
+
+def _policy_text(policy):
+    details = policy.get("details") or {}
+    return " ".join([policy.get("title") or "", " ".join(map(str, policy.get("keywords") or [])),
+                     str(details.get("상세내용") or "")[:400]])
+
+
+def _key_words(policy):
+    """정책의 핵심 단어 (제목·키워드·상세내용 앞부분). 조사·흔한 단어는 뺀다."""
+    words = set()
+    for word in re.findall(r"[가-힣A-Za-z0-9]{2,}", _policy_text(policy)):
+        word = JOSA.sub("", word) if len(word) > 2 else word
+        if len(word) >= 2 and word not in STOPWORDS:
+            words.add(word)
+    return words
+
+
+def similarity(scrap_words, policy):
+    """스크랩한 정책들의 핵심 단어가 이 정책에 몇 개 나오는지."""
+    text = _policy_text(policy)
+    return sum(1 for word in scrap_words if word in text)
+
+
+# 특정 대상만 받는 정책을 알아보는 단어. 사용자가 해당 특화분야를 고르지 않았으면 AI 추천에서 뺀다.
+# (값: 이 단어가 있어도 추천해도 되는 사용자의 특화분야. 빈 튜플이면 마이페이지 선택지로 확인할 수 없어 항상 뺌)
+TARGET_GROUP_WORDS = {
+    "자립준비청년": (), "보호종료": (), "북한이탈": (), "다문화": (), "취약계층": (),
+    "저소득": ("기초생활수급자",), "수급자": ("기초생활수급자",), "차상위": ("기초생활수급자",),
+    "한부모": ("한부모가정",), "장애인": ("장애인",), "농업인": ("농업인",), "영농": ("농업인",),
+    "제대군인": ("군인",), "장병": ("군인",),
+    # 자녀·출산 정보는 마이페이지에서 받지 않으므로 확인할 수 없음 → 항상 다른 대상 전용으로 봄
+    "신생아": (), "출산": (), "임신": (), "임산부": (), "다자녀": (), "자녀": (),
+}
+
+# 제목만 봐도 개인이 신청하는 지원이 아닌 사업 (시설·특구·펀드를 만드는 사업)
+INSTITUTION_TITLE_WORDS = ["확충", "조성", "건립", "구축", "설치", "펀드", "특구", "인프라", "기반 마련", "활성화 사업"]
+
+
+def institution_project(policy, r=None):
+    """시설·특구·펀드 등을 만드는 사업인지 (청년 개인이 신청해 받는 지원이 아님)."""
+    if r is not None and r.get("direct_application") is False:
+        return True
+    title = policy.get("title") or ""
+    return any(word in title for word in INSTITUTION_TITLE_WORDS)
+
+
+# 내 상황(나의 조건)과 관심 분야를 나타내는 단어. 정책 제목·상세내용에 많이 나올수록 '내 상황에 맞춘 정책'
+SITUATION_WORDS = {
+    ("marital", "기혼"): ["신혼", "신혼부부", "결혼", "부부", "혼인"],
+    ("marital", "미혼"): ["1인 가구", "1인가구", "미혼"],
+    ("employment", "재직자"): ["근로자", "직장인", "재직", "중소기업"],
+    ("employment", "미취업자"): ["구직", "취업준비", "취준", "미취업"],
+    ("employment", "자영업자"): ["자영업", "소상공인"],
+    ("employment", "예비창업자"): ["창업"],
+    ("interests", "주거"): ["전세", "월세", "임차", "보증금", "주택", "주거비", "임대", "버팀목", "이사"],
+    ("interests", "일자리"): ["취업", "채용", "일자리", "구직", "인턴", "면접"],
+    ("interests", "교육·자립훈련"): ["교육", "훈련", "자격증", "강의", "수강"],
+    ("interests", "금융·복지·문화"): ["대출", "적금", "자산", "통장", "문화", "복지"],
+    ("interests", "참여·기타"): ["참여", "활동", "봉사"],
+}
+
+
+def situation_words(user):
+    raw = _raw_conditions(user)
+    words = []
+    for (key, value), group in SITUATION_WORDS.items():
+        if value in _as_list(raw.get(key)) or raw.get(key) == value:
+            words += group
+    return words
+
+
+def situation_match(words, policy):
+    """내 상황·관심 분야 단어가 정책에 몇 종류 나오는지."""
+    text = _policy_text(policy)
+    return sum(1 for word in set(words) if word in text)
+
+
+def other_target_group(user, policy):
+    """이 정책이 사용자에게 해당하지 않는 특정 대상 전용인지. 해당하면 그 대상 이름, 아니면 None."""
+    mine = set(user.get("special_target") or [])
+    targets = [t for t in (policy.get("special_target") or []) if t not in ("무관", "제한없음", "기타")]
+    if targets and not mine & set(targets):
+        return targets[0]
+    details = policy.get("details") or {}
+    text = (policy.get("title") or "") + " " + str(details.get("상세내용") or "")[:200]
+    for word, allowed in TARGET_GROUP_WORDS.items():
+        if word in text and not mine & set(allowed):
+            return word
+    return None
+
+
+PLACE_IN_TITLE = re.compile(r"[가-힣]{1,4}(?:시|군|구)(?=[\s·ㆍ,)\]]|$)")
+
+
+def _title_place_outside(user_sido, policy):
+    """정책 이름 앞쪽의 시·군·구 이름이 사용자 시·도 밖의 곳인지 (예: 경기도 사용자에게 '화순군 …')."""
+    names = getattr(matching, "region_names", None)
+    if names is None or not user_sido:
+        return False
+    title = (policy.get("title") or "")[:20]
+    for word in PLACE_IN_TITLE.findall(title):
+        try:
+            full = names.normalize_name(word)
+        except Exception:
+            full = None
+        if full and full != "전국" and not full.startswith(user_sido):
+            return True
+    return False
+
+
+def narrower_region(user, policy):
+    """다른 지역 전용 정책인지.
+    - 사용자 지역 밖의 시·군·구 전용 (예: 사용자 '경기도 고양시', 정책 '경기도 구리시')
+    - 사용자가 시·도만 골랐는데 정책은 그 안의 일부 시·군·구만 대상 (어느 시·군인지 확인할 수 없음)
+    - 정책 이름에 다른 시·도의 시·군·구가 들어 있음 (예: '화순군 만원임대주택 지원')
+    추천 순위를 뒤로 보낸다."""
+    mine = (matching.normalize_region(user.get("region")) or "").split()
+    if not mine:
+        return False
+    if _title_place_outside(mine[0], policy):
+        return True
+    regions = [" ".join(str(r).split()) for r in (policy.get("region") or [])]
+    if not regions or "전국" in regions:
+        return False
+    if any(mine[:len(r.split())] == r.split() for r in regions):
+        return False  # 사용자 지역이 정책 대상 안에 있음 (경기도 / 경기도 고양시)
+    inside = [r for r in regions if r.split()[:len(mine)] == mine]
+    return True if not inside else all(len(r.split()) > len(mine) for r in inside)
+
+
+def _title_key(policy):
+    return re.sub(r"[\s·ㆍ\-_()\[\]]", "", policy.get("title") or "")
+
+
+def in_interest(user, policy):
+    liked = set(interests(user))
+    return (not liked) or bool(liked & set(policy.get("category") or []))
+
+
 def collect_candidates(user, scraps, policies, already_sent, base):
+    """반환: (스크랩 정책 목록, AI 추천 후보 전체를 좋은 순으로 정렬한 목록)."""
     by_id = {p["policy_id"]: p for p in policies}
     scrap_pool = []
     for pid in scraps:
@@ -196,20 +345,35 @@ def collect_candidates(user, scraps, policies, already_sent, base):
             scrap_pool.append(policy)
 
     fast = matching.match(match_conditions(user), policies, mode="fast", base_date=base)
-    liked = set(interests(user))
+    my_words = situation_words(user)
+    scrap_words = set()
+    for pid in scraps:
+        if pid in by_id:
+            scrap_words |= _key_words(by_id[pid])
     excluded = set(scraps) | already_sent
+    seen_titles = {_title_key(p) for p in scrap_pool}
     ranked = []
     for r in fast["data"]["results"]:
         if r["policy_id"] in excluded or r["apply_status"] == matching.CLOSED:
             continue
-        days = d_day(by_id[r["policy_id"]], base)
-        in_interest = bool(liked & set(by_id[r["policy_id"]].get("category") or []))
-        ranked.append((0 if in_interest else 1,
-                       0 if r["judgement"] == matching.J_OK else 1,
-                       days if days is not None and days >= 0 else 999,
-                       len(r["missing_info"]), r["policy_id"]))
-    ai_pool = [by_id[pid] for *_, pid in sorted(ranked)[:AI_RECHECK_LIMIT]]
-    return scrap_pool, ai_pool
+        policy = by_id[r["policy_id"]]
+        title = _title_key(policy)
+        if title in seen_titles:
+            continue  # 같은 이름의 정책이 여러 출처에서 들어온 경우 하나만
+        seen_titles.add(title)
+        days = d_day(policy, base)
+        # 개인 대상 아님·다른 대상 전용·다른 시군 전용 → 맨 뒤 / 관심 분야 → 내 상황 단어 → 충족 여부 → 스크랩과 비슷한 정도 → 마감
+        ranked.append(((1 if institution_project(policy) else 0,
+                        1 if other_target_group(user, policy) else 0,
+                        1 if narrower_region(user, policy) else 0,
+                        0 if in_interest(user, policy) else 1,
+                        -situation_match(my_words, policy),
+                        0 if r["judgement"] == matching.J_OK else 1,
+                        -similarity(scrap_words, policy),
+                        days if days is not None and days >= 0 else 999,
+                        len(r["missing_info"]), r["policy_id"]), policy))
+    ai_ranked = [policy for _, policy in sorted(ranked, key=lambda x: x[0])]
+    return scrap_pool, ai_ranked
 
 
 # ---------------------------------------------------------------
@@ -217,32 +381,52 @@ def collect_candidates(user, scraps, policies, already_sent, base):
 # ---------------------------------------------------------------
 
 def match_score(result):
-    """조건 일치율 = 통과한 조건 수 / 확인한 조건 수 (입력하지 않은 조건은 빼고 계산).
+    """조건 일치율 = 통과한 조건 수 / 확인한 조건 수.
+    확인한 조건 = 사용자가 입력했고, 정책 쪽에도 실제 제한이 있는 조건.
+    정책이 '무관·제한없음·전국'이라 저절로 통과한 조건은 빼서, 조건이 느슨한 정책이 100% 로 보이지 않게 한다.
     LLM 이 지어낸 숫자가 아니라 매칭 결과에서 바로 계산하므로 근거를 설명할 수 있다."""
     trace = result.get("trace") or {}
-    checked = [f for f in trace.get("fields", []) if f["result"] != matching.SKIP]
+    checked = [f for f in trace.get("fields", [])
+               if f["result"] != matching.SKIP and not f.get("no_limit")]
     checked += trace.get("extras", [])
     if not checked:
-        return None, "확인한 조건 없음"
+        return None, "자격 조건 제한 없음", 0
     passed = sum(1 for f in checked if f["result"] == matching.PASS)
-    return round(passed / len(checked) * 100), f"확인한 조건 {len(checked)}개 중 {passed}개 일치"
+    return round(passed / len(checked) * 100), f"확인한 조건 {len(checked)}개 중 {passed}개 일치", passed
 
 
-def recheck(user, pool, base, client=None, mock=None, keep=()):
-    """keep: 미충족이어도 남길 정책 id (사용자가 직접 저장한 정책)"""
+def recheck(user, pool, base, client=None, mock=None):
+    """정밀 판정 + 조건 일치율. 모집 종료만 빼고 모두 돌려준다 (순위는 ai_tier 가 정함).
+    passed = 사용자 조건 중 정책이 실제로 요구했고 통과한 개수 (많을수록 내 상황에 맞춘 정책)."""
     if not pool:
         return {}
     response = matching.match(match_conditions(user), pool, mode="precise", base_date=base, client=client, mock=mock)
-    keep = set(keep)
     checked = {}
     for r in response["data"]["results"]:
         if r["apply_status"] == matching.CLOSED:
             continue
-        if r["judgement"] == matching.J_NO and r["policy_id"] not in keep:
-            continue
-        score, note = match_score(r)
-        checked[r["policy_id"]] = {**r, "score": score, "score_note": note}
+        score, note, passed = match_score(r)
+        checked[r["policy_id"]] = {**r, "score": score, "score_note": note, "passed": passed}
     return checked
+
+
+def ai_tier(user, policy, r):
+    """AI 추천 순위 묶음 (작을수록 먼저). 칸은 무조건 채우므로 빼지 않고 뒤로 보낸다.
+    0 관심 분야+(충족·확인필요) / 1 다른 분야+(충족·확인필요) / 2 관심 분야+미충족 / 3 다른 분야+미충족
+    +6 다른 대상 전용·다른 지역 전용 / +12 개인 대상 아님 / 20 정밀 판정 전
+    같은 묶음 안에서는 내 상황 단어(신혼·전세 등) → 충족 먼저 → 내 조건을 실제로 요구한 개수 순."""
+    if r is None:
+        return 20
+    interest = in_interest(user, policy)
+    if r["judgement"] == matching.J_NO:
+        tier = 2 if interest else 3
+    else:
+        tier = 0 if interest else 1
+    if other_target_group(user, policy) or narrower_region(user, policy):
+        tier += 6
+    if institution_project(policy, r):
+        tier += 12
+    return tier
 
 
 # ---------------------------------------------------------------
@@ -254,9 +438,12 @@ SYSTEM_PROMPT = """너는 청년정책 소식지 편집 에이전트다. 후보 
 규칙
 - 입력의 count 개수만큼 고른다. 후보가 count 보다 적으면 있는 만큼 고른다.
 - 사용자가 저장한 스크랩(origin=스크랩) 정책을 먼저 모두 넣고, 자리가 남을 때만 AI 추천(origin=AI 추천)으로 채운다.
+- AI 추천은 scrap_titles(사용자가 저장한 정책)와 성격이 비슷한 정책(같은 분야, 비슷한 지원 내용)을 고른다.
+- summary 를 읽고 청년 개인이 직접 신청해서 받는 지원이 아닌 것(기업·기관 대상 투자, 시설·특구 조성 등)은 고르지 않는다.
 - 마감이 가까운 정책(d_day 가 작은 것)을 앞에 둔다. 조건 일치율(score)이 높은 정책을 우선한다.
 - 소식지에 보여 주는 순서는 코드가 조건 일치율 높은 순으로 다시 정렬한다. 너는 어떤 정책을 넣을지에 집중한다.
-- 후보 대부분이 일치율이 낮아 사용자에게 도움이 안 된다고 판단되면 decision 을 "skip" 으로 하고 이유를 쓴다.
+- 소식지는 항상 보낸다. decision 은 언제나 "send" 다. 후보는 이미 좋은 순서(tier 가 작을수록 좋음)로 정렬돼 있다.
+- AI 추천은 tier 가 작은 후보를 우선한다. 같은 tier 안에서만 순서를 바꿀 수 있다.
 - 후보 목록에 없는 id 는 절대 쓰지 않는다.
 
 아래 JSON 만 출력한다. 다른 문장이나 ``` 표시는 쓰지 않는다.
@@ -264,14 +451,15 @@ SYSTEM_PROMPT = """너는 청년정책 소식지 편집 에이전트다. 후보 
 """
 
 
-def call_llm(candidates, client=None, count=TARGET_ITEMS):
+def call_llm(candidates, client=None, count=TARGET_ITEMS, scrap_titles=()):
     if client is None:
         from openai import OpenAI
 
         client = OpenAI()
     response = client.responses.create(
         model=MODEL, instructions=SYSTEM_PROMPT, temperature=0,
-        input=json.dumps({"count": count, "candidates": candidates}, ensure_ascii=False),
+        input=json.dumps({"count": count, "scrap_titles": list(scrap_titles), "candidates": candidates},
+                         ensure_ascii=False),
     )
     return matching.parse_json(response.output_text)
 
@@ -284,46 +472,39 @@ def mock_decide(candidates, count=TARGET_ITEMS):
 
 
 def _balanced_fill(picks, candidates, count=TARGET_ITEMS):
-    """LLM 이 고른 결과를 레이아웃 개수(후보가 모자라면 있는 만큼)에 맞춘다.
-    저장한 정책(스크랩)을 먼저 모두 넣고, 남는 자리만 AI 추천으로 채운다. 순서는 LLM 이 정한 순서를 따른다."""
+    """레이아웃 개수만큼 꽉 채운다 (후보가 그보다 적을 때만 있는 만큼).
+    저장한 정책(스크랩)을 먼저 넣고, 남는 칸은 AI 추천을 tier 순서대로. 같은 tier 에서는 LLM 이 고른 것을 먼저."""
     origin = {c["id"]: c["origin"] for c in candidates}
-    order = [c["id"] for c in candidates]  # 이미 마감 임박·일치율 순으로 정렬됨
-    picks = [p for p in dict.fromkeys(picks) if p in origin]
+    tier = {c["id"]: c.get("tier", 0) for c in candidates}
+    order = [c["id"] for c in candidates]
+    rank = {i: n for n, i in enumerate(order)}
+    picked = [p for p in dict.fromkeys(picks) if p in origin]
     target = min(count, len(order))
 
-    def ranked(is_scrap):
-        mine = [p for p in picks if (origin[p] == "스크랩") == is_scrap]
-        return mine + [i for i in order if (origin[i] == "스크랩") == is_scrap and i not in mine]
-
-    scraps = ranked(True)[:target]
-    ais = ranked(False)[:target - len(scraps)]
-    chosen = set(scraps + ais)
-    final = [p for p in picks if p in chosen]
-    final += [i for i in order if i in chosen and i not in final]
-    rank = {i: n for n, i in enumerate(order)}
-    return final, rank
+    scraps = [p for p in picked if origin[p] == "스크랩"]
+    scraps += [i for i in order if origin[i] == "스크랩" and i not in scraps]
+    scraps = scraps[:target]
+    ais = sorted((i for i in order if origin[i] != "스크랩"),
+                 key=lambda i: (tier[i], 0 if i in picked else 1, rank[i]))
+    return scraps + ais[:target - len(scraps)], rank
 
 
-def decide(candidates, client=None, mock=None, count=TARGET_ITEMS):
+def decide(candidates, client=None, mock=None, count=TARGET_ITEMS, scrap_titles=()):
+    """소식지는 건너뛰지 않는다. 보낼 정책이 하나도 없을 때만 skip."""
     mock = USE_MOCK_LLM if mock is None else mock
-    if len(candidates) < MIN_ITEMS:
-        return "skip", f"보낼 수 있는 정책이 {len(candidates)}건으로 최소 {MIN_ITEMS}건보다 적습니다.", [], []
+    if not candidates:
+        return "skip", "보낼 수 있는 정책이 없습니다 (정책 저장소 확인 필요).", [], []
 
     notes = []
     if len(candidates) < count:
-        notes.append(f"선택한 레이아웃은 {count}개지만 후보가 {len(candidates)}건이라 {len(candidates)}개 레이아웃으로 만듭니다.")
+        notes.append(f"선택한 레이아웃은 {count}개지만 후보가 {len(candidates)}건이라 {len(candidates)}개로 만듭니다.")
     try:
-        llm = mock_decide(candidates, count) if mock else call_llm(candidates, client, count)
+        llm = mock_decide(candidates, count) if mock else call_llm(candidates, client, count, scrap_titles)
     except Exception as error:
         llm = mock_decide(candidates, count)
         notes.append(f"LLM 판단 실패로 기본 규칙 사용 ({error.__class__.__name__})")
-
-    scores = [c["score"] for c in candidates if c["score"] is not None]
-    average = sum(scores) / len(scores) if scores else 0
     if llm.get("decision") == "skip":
-        if average < LOW_SCORE:
-            return "skip", llm.get("reason") or "후보 정책의 조건 일치율이 낮습니다.", [], notes
-        notes.append(f"LLM 이 보내지 않기를 제안했지만 후보 평균 일치율({average:.0f}%)이 낮지 않아 보냅니다.")
+        notes.append("LLM 이 보내지 않기를 제안했지만 소식지는 항상 보내므로 무시했습니다.")
 
     unknown = [p for p in llm.get("picks", []) if p not in {c["id"] for c in candidates}]
     if unknown:
@@ -336,13 +517,27 @@ def decide(candidates, client=None, mock=None, count=TARGET_ITEMS):
 # 4. 소식지 만들기 (정책 데이터에서만)
 # ---------------------------------------------------------------
 
+BULLETS = "○●◎◦•·ㆍ-–※▶▷■□◆◇*>"
+HEADING_ONLY = re.compile(r"^(지원\s*대상|지원\s*내용|사업\s*개요|사업\s*목적|신청\s*자격|대상|내용|개요|목적)\s*[:：]?$")
+
+
 def _teaser(policy, limit=48):
+    """카드 한 줄 설명. 요약 개요가 있으면 그것, 없으면 상세내용에서 머리말이 아닌 첫 문장."""
     summary = policy.get("summary")
     if isinstance(summary, dict) and summary.get("개요"):
         text = summary["개요"]
     else:
-        text = next((l.strip() for l in ((policy.get("details") or {}).get("상세내용") or "").splitlines() if l.strip()),
-                    policy.get("title", ""))
+        text = ""
+        for line in str((policy.get("details") or {}).get("상세내용") or "").splitlines():
+            line = line.strip().lstrip(BULLETS).strip()
+            if len(line) < 6 or HEADING_ONLY.match(line):
+                continue
+            label, sep, rest = line.partition(":")
+            if sep and len(label) <= 8 and len(rest.strip()) >= 6:
+                line = rest.strip()  # '지원대상 : 무주택 청년' → '무주택 청년'
+            text = line
+            break
+        text = text or policy.get("title", "")
     return text if len(text) <= limit else text[:limit - 1] + "…"
 
 
@@ -410,34 +605,72 @@ def run_mail_agent(user, scraps, policies, settings=None, sent_log=None, base_da
         count = _layout_count(settings)
         log = sent_log if sent_log is not None else load_sent_log()
         already = sent_ids(log, user.get("user_id"))
-        scrap_pool, ai_pool = collect_candidates(user, scraps, policies, already, base)
-        checked = recheck(user, scrap_pool + ai_pool, base, client=client, mock=mock,
-                          keep=[p["policy_id"] for p in scrap_pool])
-
+        scrap_pool, ai_ranked = collect_candidates(user, scraps, policies, already, base)
+        checked = recheck(user, scrap_pool, base, client=client, mock=mock)
         by_id = {p["policy_id"]: p for p in policies}
-        scrap_set = {p["policy_id"] for p in scrap_pool}
-        candidates = []
-        for pid, r in checked.items():
-            days = d_day(by_id[pid], base)
-            candidates.append({"id": pid, "title": r["title"], "origin": "스크랩" if pid in scrap_set else "AI 추천",
-                               "judgement": r["judgement"], "score": r["score"],
-                               "d_day": days, "category": (by_id[pid].get("category") or ["참여·기타"])[0]})
-        candidates.sort(key=lambda c: (c["d_day"] if c["d_day"] is not None and c["d_day"] >= 0 else 999,
-                                       -(c["score"] or 0)))
+        scrap_set = set(checked)
+        need = max(0, count - len(scrap_set))
 
-        decision, reason, picks, notes = decide(candidates, client=client, mock=mock, count=count)
+        # AI 추천: 좋은 후보(관심 분야 + 충족·확인필요)가 칸 수만큼 모일 때까지 정밀 판정을 이어서 한다
+        ai_checked, position, batches = {}, 0, 0
+        while need and position < len(ai_ranked) and batches < AI_MAX_BATCHES:
+            batch = ai_ranked[position:position + AI_RECHECK_LIMIT]
+            position += len(batch)
+            batches += 1
+            ai_checked.update(recheck(user, batch, base, client=client, mock=mock))
+            good = sum(1 for pid, r in ai_checked.items()
+                       if ai_tier(user, by_id[pid], r) == 0 and situation_match(situation_words(user), by_id[pid]))
+            if good >= need:
+                break
+        # 그래도 칸이 모자라면 정밀 판정 전 후보로 채운다 (일치율 없이 표시)
+        usable = [pid for pid, r in ai_checked.items() if ai_tier(user, by_id[pid], r) < 12]
+        unchecked = []
+        if len(usable) < need:
+            for policy in ai_ranked[position:]:
+                if len(usable) + len(unchecked) >= need:
+                    break
+                unchecked.append(policy["policy_id"])
+
+        scrap_words = {w for p in scrap_pool for w in _key_words(p)}
+        my_words = situation_words(user)
+        candidates = []
+        for pid in list(checked) + list(ai_checked) + unchecked:
+            policy = by_id[pid]
+            r = checked.get(pid) or ai_checked.get(pid)
+            is_scrap = pid in scrap_set
+            candidates.append({"id": pid, "title": policy.get("title"), "origin": "스크랩" if is_scrap else "AI 추천",
+                               "tier": -1 if is_scrap else ai_tier(user, policy, r),
+                               "judgement": r["judgement"] if r else "정밀 판정 전",
+                               "score": r["score"] if r else None, "passed": r["passed"] if r else 0,
+                               "similar": similarity(scrap_words, policy),
+                               "situation": situation_match(my_words, policy),
+                               "summary": _teaser(policy, 90),
+                               "d_day": d_day(policy, base), "category": (policy.get("category") or ["참여·기타"])[0]})
+        # 스크랩 먼저 → AI 추천은 순위(tier) → 내 상황 단어(신혼·전세 등) → 내 조건을 실제로 요구한 개수
+        #   → 스크랩과 비슷한 정도 → 마감 순
+        judged_rank = {matching.J_OK: 0, matching.J_CHECK: 1}
+        candidates.sort(key=lambda c: (c["tier"], -(c["score"] or 0) if c["tier"] < 0 else -c["situation"],
+                                       judged_rank.get(c["judgement"], 2), -c["passed"], -c["similar"],
+                                       c["d_day"] if c["d_day"] is not None and c["d_day"] >= 0 else 999))
+        results = {**ai_checked, **checked}
+
+        decision, reason, picks, notes = decide(candidates, client=client, mock=mock, count=count,
+                                                scrap_titles=[p.get("title") for p in scrap_pool])
         trace = {"requested_layout": count, "layout_type": settings.get("type"),
                  "scrap_candidates": [p["policy_id"] for p in scrap_pool],
-                 "ai_candidates": [p["policy_id"] for p in ai_pool],
-                 "rechecked": candidates, "excluded_after_recheck":
-                     [p["policy_id"] for p in scrap_pool + ai_pool if p["policy_id"] not in checked],
+                 "ai_rechecked": list(ai_checked), "ai_unchecked_fill": unchecked, "recheck_batches": batches,
+                 "candidates": candidates,
+                 "scrap_keywords": sorted({w for p in scrap_pool for w in _key_words(p)})[:30],
+                 "situation_words": my_words,
                  "notes": notes}
         if decision == "skip":
             return envelope("success", {**empty, "reason": reason, "trace": trace}, f"보내지 않음: {reason}")
 
         items = []
         for pid in picks:
-            policy, r = by_id[pid], checked[pid]
+            policy = by_id[pid]
+            r = results.get(pid) or {"apply_status": matching.review_apply(policy, base)[0],
+                                     "score": None, "score_note": "조건 확인 전"}
             items.append({"policy_id": pid, "category": (policy.get("category") or ["참여·기타"])[0],
                           "status": _status(policy, r, base), "d_day": d_day(policy, base), "title": policy["title"],
                           "teaser": _teaser(policy), "period": _period(policy),

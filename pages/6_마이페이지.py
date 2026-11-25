@@ -1497,6 +1497,38 @@ def safe_policy_link(value):
     return None
 
 
+# 시·군·구 선택지 (나의 조건 설정)
+@st.cache_data(show_spinner=False)
+def build_sigungu_options(sido_shorts):
+    """'경기 고양시' 형식의 시·군·구 목록. 법정동 코드 파일(data 폴더) 기준.
+    시 아래 일반구(고양시 덕양구 등)는 시 단위로 합친다. 파일이 없으면 빈 목록."""
+    try:
+        from src.agents_gayeong import region_names
+        table = region_names.load_table()
+    except Exception:
+        return []
+
+    labels = []
+    for short in sido_shorts:
+        full = region_names.normalize_name(short)
+        prefix = next(
+            (code[:2] for code, name in table.items()
+             if name == full and code[2:] == "000"),
+            None,
+        )
+        if not prefix:
+            continue
+        names = set()
+        for code, name in table.items():
+            if code[:2] != prefix or code[2:] == "000":
+                continue
+            if code[4] != "0" and (code[:4] + "0") in table:
+                continue  # 시 아래 일반구
+            names.add(name.split(" ", 1)[1] if " " in name else name)
+        labels += [f"{short} {sgg}" for sgg in sorted(names)]
+    return labels
+
+
 # 5. 화면 구성 함수
 
 def render_saved_policies(logged_in, saved_ids, policies, load_failed, selected_id):
@@ -2847,6 +2879,11 @@ with st.container(key="catchup_mypage"):
                 "경북", "경남", "제주",
             ]
 
+            # 시·군·구: '경기 고양시' 형식. '전체'면 시·도 전체
+            sigungu_options = ["전체"] + build_sigungu_options(
+                tuple(region_options[1:])
+            )
+
             marriage_options = [
                 "전체", "미혼", "기혼",
             ]
@@ -2884,11 +2921,18 @@ with st.container(key="catchup_mypage"):
 
             key_prefix = "mypref_"
 
+            saved_region = (
+                preferences.get("region")
+                or profile.get("region")
+                or "전체"
+            )
+
             defaults = {
-                "region": (
-                    preferences.get("region")
-                    or profile.get("region")
-                    or "전체"
+                "region": saved_region,
+                "sigungu": (
+                    f"{saved_region} {preferences.get('sigungu')}"
+                    if preferences.get("sigungu") and saved_region != "전체"
+                    else "전체"
                 ),
                 "birthdate": preferences.get("birthdate"),
                 "marital": (
@@ -2916,10 +2960,13 @@ with st.container(key="catchup_mypage"):
                 ),
             }
 
-            # 다른 계정 로그인 시 이전 입력값 제거
+            # 다른 계정 로그인 시, 또는 방금 저장했을 때 입력값을 저장값으로 다시 채움
             owner_key = "mypref_owner"
 
-            if st.session_state.get(owner_key) != user_id:
+            if (
+                st.session_state.get(owner_key) != user_id
+                or st.session_state.get("mypref_reload")
+            ):
                 for field in defaults:
                     st.session_state.pop(
                         key_prefix + field,
@@ -2927,6 +2974,7 @@ with st.container(key="catchup_mypage"):
                     )
 
                 st.session_state[owner_key] = user_id
+                st.session_state.pop("mypref_reload", None)
 
             for field, value in defaults.items():
                 widget_key = key_prefix + field
@@ -2951,6 +2999,7 @@ with st.container(key="catchup_mypage"):
             # 위젯 오류가 나지 않도록 정리
             for field, options, fallback in [
                 ("region", region_options, "전체"),
+                ("sigungu", sigungu_options, "전체"),
                 ("marital", marriage_options, "전체"),
                 ("education", education_options, "제한없음"),
             ]:
@@ -3484,13 +3533,24 @@ with st.container(key="catchup_mypage"):
                 with st.form(
                     key="mypref_profile_form"
                 ):
-                    first, second = st.columns(2)
+                    first, middle, second = st.columns(3)
 
                     with first:
                         st.selectbox(
                             "지역",
                             region_options,
                             key="mypref_region",
+                        )
+
+                    with middle:
+                        st.selectbox(
+                            "시·군·구",
+                            sigungu_options,
+                            key="mypref_sigungu",
+                            help=(
+                                "시·군·구를 고르면 지역(시·도)도 "
+                                "그에 맞춰 저장돼요. 이름을 입력해 찾을 수 있어요."
+                            ),
                         )
 
                     with second:
@@ -3580,6 +3640,11 @@ with st.container(key="catchup_mypage"):
                 # Supabase 저장
                 # ------------------------------------
 
+                if st.session_state.pop("mypref_saved_notice", False):
+                    st.success(
+                        "나의 조건이 저장되었습니다."
+                    )
+
                 if submitted:
 
                     try:
@@ -3637,14 +3702,29 @@ with st.container(key="catchup_mypage"):
                             ),
                         }
 
+                        # 시·군·구를 골랐으면 그 시·도로 지역을 맞춘다
+                        sigungu_label = st.session_state.get(
+                            "mypref_sigungu", "전체"
+                        )
+                        values["sigungu"] = None
+
+                        if sigungu_label and sigungu_label != "전체":
+                            (
+                                values["region"],
+                                values["sigungu"],
+                            ) = sigungu_label.split(" ", 1)
+
                         save_user_preferences(values)
 
-                        st.success(
-                            "나의 조건이 저장되었습니다."
-                        )
+                        st.session_state["mypref_reload"] = True
+                        st.session_state["mypref_saved_notice"] = True
 
                     except Exception as error:
                         st.error(
                             "조건 저장에 실패했습니다."
                         )
                         st.caption(str(error))
+
+                    # 저장값(시·군·구에 맞춘 지역 포함)으로 화면을 다시 채움
+                    if st.session_state.get("mypref_reload"):
+                        st.rerun()
