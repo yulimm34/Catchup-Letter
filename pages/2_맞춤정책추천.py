@@ -2944,6 +2944,15 @@ def update_scrap(policy_id):
             "Supabase 연결을 확인해 주세요."
         )
 
+        st.toast(
+        st.session_state["bookmark_save_error"],
+        icon="⚠️"
+        )
+
+    else:
+        # 추가: 성공하면 이전 오류 메시지 삭제
+        st.session_state.pop("bookmark_save_error", None)
+
 # Summary Agent가 Supabase에 저장한 결과 조회
 
 @st.cache_data(ttl=300, show_spinner=False)
@@ -3827,6 +3836,15 @@ with st.container(key="policy-main-area"):
             st.success(message)
         else:
             st.warning(message)
+
+    # 스크랩 저장 실패 시 화면에 오류 메시지 출력
+    bookmark_error = st.session_state.pop(
+        "bookmark_save_error", None
+    )
+
+    if bookmark_error:
+        st.error(bookmark_error, icon="⚠️")
+
 
 
     # 19. 키워드 검색 - 검색창 안에 돋보기 배치
