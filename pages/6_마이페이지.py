@@ -1346,20 +1346,23 @@ def format_period(start, end):
 
 
 def policy_kind(policy):
-    """range(기간 있음) / always(상시) / unknown(확인 필요)"""
+    """closed(마감) / always(상시) / range(기간 있음) / unknown(확인 필요)"""
 
+    kind = str(policy.get("apply_type") or "").strip()
     start, end = policy_dates(policy)
 
+    if kind == "마감":
+        return "closed"
+    if kind == "상시":
+        return "always"
     if start or end:
         return "range"
 
     text = str(policy.get("application_period_text") or "")
-
     if "상시" in text:
         return "always"
 
     return "unknown"
-
 
 def policy_description(policy, limit=48):
     """카드에 보여줄 한 줄 설명. 정책 데이터에 맞는 필드명으로 조정하세요."""
@@ -1611,7 +1614,7 @@ def render_saved_policies(logged_in, saved_ids, policies, load_failed, selected_
             category = escape(str(policy.get("category") or "분야 미확인"))
             desc = escape(policy_description(policy))
 
-            if kind == "range" and end is not None and end < date.today():
+            if kind == "closed" or (kind == "range" and end is not None and end < date.today()):
                 period_html = (
                     '<span class="cu-period-closed">'
                     f'{_svg(ICON_PATHS["alert"], size=14, color="#9A9A9A", width=2.2)}'
