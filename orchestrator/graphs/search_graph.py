@@ -24,7 +24,7 @@ from src.agents_matching import matching_agent
 from ..common import (SUCCESS, INSUFFICIENT, NEED_INPUT, FAILED, WARN, Progress, envelope,
                       error_kind, failure_text, logged_node, safe_call)
 
-MAX_RETRY = 1  # 수집 재탐색 횟수 (회의 안건: 1회 또는 2회)
+MAX_RETRY = 1  # 수집 재탐색 횟수 (회의 안건: 1회)
 NET_RETRY = 1  # 네트워크 끊김 시 다시 시도하는 횟수
 NET_BACKOFF = float(os.getenv("ORCH_NET_BACKOFF", "2"))  # 다시 시도하기 전 기다리는 초
 
