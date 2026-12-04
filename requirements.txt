@@ -4,9 +4,6 @@ requests
 python-dotenv
 openai
 langgraph
-
-.streamlit/secrets.toml
-.env
-*.db
-*.sqlite
-*.sqlite3
+beautifulsoup4
+supabase
+playwright
